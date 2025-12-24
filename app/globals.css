@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Avenir';
+  src: url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@layer base {
+  * {
+    @apply border-cairos-border;
+  }
+  
+  body {
+    @apply bg-cairos-bg text-gray-900 font-sans;
+    font-family: 'Avenir', 'Inter', system-ui, -apple-system, sans-serif;
+  }
+  
+  h1 {
+    @apply text-[48px] font-bold leading-tight;
+  }
+  
+  h2 {
+    @apply text-[36px] font-bold leading-tight;
+  }
+  
+  h3 {
+    @apply text-[30px] font-semibold leading-tight;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-cairos-primary text-white rounded-cairos px-6 py-3 font-medium 
+           hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed
+           min-h-[48px] w-full;
+  }
+  
+  .btn-secondary {
+    @apply bg-white text-gray-900 border-2 border-gray-300 rounded-cairos px-6 py-3 
+           font-medium hover:bg-gray-50 transition-colors min-h-[48px] w-full;
+  }
+  
+  .input-field {
+    @apply w-full rounded-cairos border-2 border-cairos-border px-4 py-3 
+           text-base bg-white text-gray-900 focus:outline-none focus:border-cairos-primary 
+           focus:ring-2 focus:ring-cairos-primary/20 transition-colors
+           min-h-[44px];
+  }
+  
+  .input-error {
+    @apply border-cairos-alert focus:border-cairos-alert focus:ring-cairos-alert/20;
+  }
+  
+  .card {
+    @apply bg-cairos-bgSecondary rounded-cairos p-cairos-card shadow-sm;
+  }
+  
+  .card-white {
+    @apply bg-white rounded-cairos p-cairos-card shadow-sm;
+  }
+}
+
