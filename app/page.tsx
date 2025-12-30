@@ -12,12 +12,20 @@ export default function Home() {
         <p className="text-lg mb-8 text-gray-700">
           Schedule your Physical Therapy appointment
         </p>
-        <button
-          onClick={() => router.push('/booking/contact')}
-          className="btn-primary"
-        >
-          Get Started
-        </button>
+        <div className="flex flex-col gap-4 max-w-md mx-auto">
+          <button
+            onClick={() => router.push('/booking/contact')}
+            className="btn-primary"
+          >
+            First Time Appointment
+          </button>
+          <button
+            onClick={() => router.push('/booking/returning')}
+            className="btn-secondary"
+          >
+            Returning Patient
+          </button>
+        </div>
       </div>
     </div>
   )

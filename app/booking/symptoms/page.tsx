@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
 import BodyDiagram from '@/components/BodyDiagram'
+import QuickSelectButtons from '@/components/QuickSelectButtons'
 
 const PAIN_QUALITIES = [
   'Sharp pain', 'Dull ache', 'Burning', 'Electric shock-like',
@@ -145,7 +146,7 @@ export default function SymptomsPage() {
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">
       <div className="card max-w-[600px] w-full">
-        <ProgressIndicator current={3} total={hasTriggers ? 9 : 8} />
+        <ProgressIndicator current={3} total={hasTriggers ? 13 : 12} />
         
         <h2 className="text-3xl font-bold mb-2">What Brings You In?</h2>
         <p className="text-lg text-gray-600 mb-8">Help us understand your symptoms</p>
@@ -243,18 +244,21 @@ export default function SymptomsPage() {
 
           <FormField 
             label="When did this start?" 
-            required 
             error={errors.onsetDate}
             helperText="(make your best guess)"
           >
-            <input
-              type="date"
-              value={formData.onsetDate}
-              onChange={(e) => setFormData(prev => ({ ...prev, onsetDate: e.target.value }))}
-              className={`input-field mb-3 ${errors.onsetDate ? 'input-error' : ''}`}
-              max={new Date().toISOString().split('T')[0]}
+            <QuickSelectButtons
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: 'this_week', label: 'This week' },
+                { value: 'this_month', label: 'This month' },
+                { value: 'longer_ago', label: 'Longer ago' },
+              ]}
+              selected={formData.onsetDate}
+              onChange={(value) => setFormData(prev => ({ ...prev, onsetDate: value }))}
+              className="mb-3"
             />
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex items-center gap-2 cursor-pointer mt-3">
               <input
                 type="checkbox"
                 checked={formData.onsetApproximate}

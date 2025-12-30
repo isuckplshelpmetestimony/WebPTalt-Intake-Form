@@ -4,20 +4,20 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
-import SignaturePad from '@/components/SignaturePad'
+import QuickSelectButtons from '@/components/QuickSelectButtons'
 
 export default function GoalsPage() {
   const router = useRouter()
   const [formData, setFormData] = useState({
+    // Functional Activities
+    difficultActivities: [] as string[],
+    activityStatuses: {} as Record<string, { status: string; isGoal: boolean; level: string }>,
+    restrictions: '',
+    lastDateWorked: '',
+    // Functional Goals
     functionalLimitations: '',
     functionalGoals: '',
     additionalInfo: '',
-    // Consent & Instructions
-    hipaaAcknowledged: false,
-    consentToTreat: false,
-    voiceRecordingConsent: null as boolean | null,
-    financialResponsibility: false,
-    signature: '',
   })
   const [showPreVisitReminder, setShowPreVisitReminder] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -61,18 +61,13 @@ export default function GoalsPage() {
     setErrors({})
     sessionStorage.setItem('bookingGoals', JSON.stringify(formData))
     
-    // Navigate based on triggers
-    if (hasTriggers) {
-      router.push('/booking/specialized-care')
-    } else {
-      router.push('/booking/review')
-    }
+    // Navigate to depression screening
+    router.push('/booking/depression-screening')
   }
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Review (7), Confirmation (8)
-  // + 1 if specialized care needed (becomes step 7, pushes Review to 8, Confirmation to 9)
-  const totalSteps = hasTriggers ? 9 : 8
-  const currentStep = 6
+  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Medical History (5), Safety Check (6), Goals (7), Depression Screening (8), Other Screenings (9), Occupation & Treatments (10), Specialized Care (11 if triggers), Review (11/12), Confirmation (12/13)
+  const totalSteps = hasTriggers ? 13 : 12
+  const currentStep = 7
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -84,7 +79,170 @@ export default function GoalsPage() {
           <p className="text-lg text-gray-600 mb-8">(~2 min)</p>
 
           <form onSubmit={handleSubmit}>
-            {/* Section 1: Functional Goals */}
+            {/* Section 1: Functional Activities */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Daily Activities</h3>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                <FormField label="Which activities are hard for you right now? (select all that apply)">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    {['Walking', 'Stairs', 'Running', 'Sit to stand', 'Sitting', 'Squats', 'Lifting', 'Reaching', 'Other'].map((activity) => (
+                      <label key={activity} className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                        <input
+                          type="checkbox"
+                          checked={formData.difficultActivities.includes(activity)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setFormData(prev => ({
+                                ...prev,
+                                difficultActivities: [...prev.difficultActivities, activity],
+                                activityStatuses: {
+                                  ...prev.activityStatuses,
+                                  [activity]: { status: '', isGoal: false, level: 'current' }
+                                }
+                              }))
+                            } else {
+                              setFormData(prev => {
+                                const newStatuses = { ...prev.activityStatuses }
+                                delete newStatuses[activity]
+                                return {
+                                  ...prev,
+                                  difficultActivities: prev.difficultActivities.filter(a => a !== activity),
+                                  activityStatuses: newStatuses
+                                }
+                              })
+                            }
+                          }}
+                          className="w-5 h-5 rounded border-2 border-cairos-border"
+                        />
+                        <span className="text-sm">{activity}</span>
+                      </label>
+                    ))}
+                  </div>
+                </FormField>
+
+                {/* Show status fields for selected activities */}
+                {formData.difficultActivities.map((activity) => (
+                  <div key={activity} className="card bg-gray-50 p-4 space-y-4">
+                    <h4 className="font-semibold">{activity}</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <FormField label="Status">
+                        <select
+                          value={formData.activityStatuses[activity]?.status || ''}
+                          onChange={(e) => setFormData(prev => ({
+                            ...prev,
+                            activityStatuses: {
+                              ...prev.activityStatuses,
+                              [activity]: {
+                                ...prev.activityStatuses[activity],
+                                status: e.target.value,
+                                isGoal: prev.activityStatuses[activity]?.isGoal || false,
+                                level: prev.activityStatuses[activity]?.level || 'current'
+                              }
+                            }
+                          }))}
+                          className="input-field"
+                        >
+                          <option value="">Select...</option>
+                          <option value="no_problem">No problem</option>
+                          <option value="little_difficult">A little difficult</option>
+                          <option value="moderately_difficult">Moderately difficult</option>
+                          <option value="very_difficult">Very difficult</option>
+                          <option value="cant_do">Can't do this</option>
+                        </select>
+                      </FormField>
+                      
+                      <div className="space-y-3">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={formData.activityStatuses[activity]?.isGoal || false}
+                            onChange={(e) => setFormData(prev => ({
+                              ...prev,
+                              activityStatuses: {
+                                ...prev.activityStatuses,
+                                [activity]: {
+                                  ...prev.activityStatuses[activity],
+                                  isGoal: e.target.checked,
+                                  level: e.target.checked ? prev.activityStatuses[activity]?.level || 'current' : 'current',
+                                  status: prev.activityStatuses[activity]?.status || ''
+                                }
+                              }
+                            }))}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">This is a goal for me</span>
+                        </label>
+                        
+                        {formData.activityStatuses[activity]?.isGoal && (
+                          <FormField label="Level">
+                            <select
+                              value={formData.activityStatuses[activity]?.level || 'current'}
+                              onChange={(e) => setFormData(prev => ({
+                                ...prev,
+                                activityStatuses: {
+                                  ...prev.activityStatuses,
+                                  [activity]: {
+                                    ...prev.activityStatuses[activity],
+                                    level: e.target.value,
+                                    isGoal: true,
+                                    status: prev.activityStatuses[activity]?.status || ''
+                                  }
+                                }
+                              }))}
+                              className="input-field"
+                            >
+                              <option value="current">Current</option>
+                              <option value="goal">Goal</option>
+                            </select>
+                          </FormField>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => {
+                        const newStatuses = { ...prev.activityStatuses }
+                        delete newStatuses[activity]
+                        return {
+                          ...prev,
+                          difficultActivities: prev.difficultActivities.filter(a => a !== activity),
+                          activityStatuses: newStatuses
+                        }
+                      })}
+                      className="text-cairos-alert text-sm hover:underline"
+                    >
+                      Remove activity
+                    </button>
+                  </div>
+                ))}
+
+                <FormField label="Has your doctor told you to avoid any activities?">
+                  <textarea
+                    value={formData.restrictions}
+                    onChange={(e) => setFormData(prev => ({ ...prev, restrictions: e.target.value }))}
+                    placeholder="Enter any restrictions your doctor has given you..."
+                    className="input-field min-h-[80px]"
+                    maxLength={500}
+                  />
+                </FormField>
+
+                <FormField label="When did you last work?">
+                  <QuickSelectButtons
+                    options={[
+                      { value: 'today', label: 'Today' },
+                      { value: 'this_week', label: 'This week' },
+                      { value: 'this_month', label: 'This month' },
+                      { value: 'longer_ago', label: 'Longer ago' },
+                    ]}
+                    selected={formData.lastDateWorked}
+                    onChange={(value) => setFormData(prev => ({ ...prev, lastDateWorked: value }))}
+                  />
+                </FormField>
+              </div>
+            </div>
+
+            {/* Section 2: Functional Goals */}
             <div className="mb-8">
               <h3 className="text-2xl font-semibold mb-4">Functional Goals</h3>
               <div className="border-t border-cairos-border pt-6 space-y-6">
@@ -122,7 +280,7 @@ export default function GoalsPage() {
               </div>
             </div>
 
-            {/* Section 2: Additional Information */}
+            {/* Section 3: Additional Information */}
             <div className="mb-8">
               <h3 className="text-2xl font-semibold mb-4">Additional Information</h3>
               <div className="border-t border-cairos-border pt-6">
@@ -147,7 +305,7 @@ export default function GoalsPage() {
               </div>
             </div>
 
-            {/* Section 3: Pre-Visit Reminder */}
+            {/* Section 4: Pre-Visit Reminder */}
             <div className="mb-8">
               <h3 className="text-2xl font-semibold mb-4">Pre-Visit Reminder</h3>
               <div className="border-t border-cairos-border pt-6">
@@ -195,88 +353,6 @@ export default function GoalsPage() {
               </div>
             </div>
 
-            {/* Section 4: Consent & Instructions */}
-            <div className="mb-8">
-              <h3 className="text-2xl font-semibold mb-4">Consent & Instructions</h3>
-              <div className="border-t border-cairos-border pt-6 space-y-6">
-                {/* HIPAA Notice */}
-                <div className="card bg-blue-50 border border-blue-200 p-4">
-                  <h4 className="font-semibold mb-2">HIPAA Privacy Notice</h4>
-                  <p className="text-sm text-gray-700">
-                    We are required by law to maintain the privacy of your health information and to provide you with notice of our legal duties and privacy practices. 
-                    By proceeding, you acknowledge that you have received our Notice of Privacy Practices.
-                  </p>
-                </div>
-
-                {/* Consent to Treat */}
-                <FormField label="">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.consentToTreat}
-                      onChange={(e) => setFormData(prev => ({ ...prev, consentToTreat: e.target.checked }))}
-                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
-                    />
-                    <span className="text-base">
-                      I consent to physical therapy evaluation and treatment. I understand that I have the right to refuse or discontinue treatment at any time.
-                    </span>
-                  </label>
-                </FormField>
-
-                {/* Voice Recording Consent */}
-                <FormField label="Our software may record our conversation to improve documentation. Is that okay?">
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="voiceRecording"
-                        checked={formData.voiceRecordingConsent === true}
-                        onChange={() => setFormData(prev => ({ ...prev, voiceRecordingConsent: true }))}
-                        className="w-5 h-5"
-                      />
-                      <span>Yes</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="voiceRecording"
-                        checked={formData.voiceRecordingConsent === false}
-                        onChange={() => setFormData(prev => ({ ...prev, voiceRecordingConsent: false }))}
-                        className="w-5 h-5"
-                      />
-                      <span>No</span>
-                    </label>
-                  </div>
-                </FormField>
-
-                {/* Financial Responsibility */}
-                <FormField label="">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.financialResponsibility}
-                      onChange={(e) => setFormData(prev => ({ ...prev, financialResponsibility: e.target.checked }))}
-                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
-                    />
-                    <span className="text-base">
-                      I understand that I am financially responsible for all charges not covered by my insurance, including copays, deductibles, and any non-covered services.
-                    </span>
-                  </label>
-                </FormField>
-
-                {/* Signature */}
-                <FormField label="Digital Signature">
-                  <SignaturePad
-                    value={formData.signature}
-                    onChange={(signature) => {
-                      setFormData(prev => ({ ...prev, signature }))
-                    }}
-                  />
-                  <p className="text-xs text-gray-500 mt-2">By signing above, you are providing your digital signature</p>
-                </FormField>
-              </div>
-            </div>
-
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
@@ -289,7 +365,7 @@ export default function GoalsPage() {
                 type="submit"
                 className="btn-primary flex-1"
               >
-                {hasTriggers ? 'Continue to Specialized Care' : 'Schedule Appointment'}
+                        Continue
               </button>
             </div>
           </form>

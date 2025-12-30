@@ -70,7 +70,7 @@ export default function InsurancePage() {
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">
       <div className="card max-w-[600px] w-full">
-        <ProgressIndicator current={2} total={hasTriggers ? 9 : 8} />
+        <ProgressIndicator current={2} total={hasTriggers ? 13 : 12} />
         
         <h2 className="text-3xl font-bold mb-2">Insurance Information</h2>
         <p className="text-lg text-gray-600 mb-8">This helps us verify your coverage</p>

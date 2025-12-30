@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
+import QuickSelectButtons from '@/components/QuickSelectButtons'
 
 export default function ContactPage() {
   const router = useRouter()
@@ -14,6 +15,7 @@ export default function ContactPage() {
     dateOfBirth: '',
     phone: '',
     email: '',
+    entryDate: '',
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -118,7 +120,7 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">
       <div className="card max-w-[600px] w-full">
-        <ProgressIndicator current={1} total={hasTriggers ? 9 : 8} />
+        <ProgressIndicator current={1} total={hasTriggers ? 12 : 11} />
         
         <h2 className="text-3xl font-bold mb-2">Schedule Your Physical Therapy Appointment</h2>
         <p className="text-lg text-gray-600 mb-8">Let's start with some basic information</p>
@@ -177,6 +179,18 @@ export default function ContactPage() {
               onChange={(e) => handleChange('email', e.target.value)}
               className={`input-field ${errors.email ? 'input-error' : ''}`}
               placeholder="your.email@example.com"
+            />
+          </FormField>
+
+          <FormField label="Entry Date">
+            <QuickSelectButtons
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: 'yesterday', label: 'Yesterday' },
+                { value: 'longer_ago', label: 'Longer ago' },
+              ]}
+              selected={formData.entryDate}
+              onChange={(value) => setFormData(prev => ({ ...prev, entryDate: value }))}
             />
           </FormField>
 

@@ -4,7 +4,18 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
-import SignaturePad from '@/components/SignaturePad'
+const CANCER_TYPES = [
+  'Breast cancer',
+  'Lymphoma',
+  'Prostate cancer',
+  'Lung cancer',
+  'Colon cancer',
+  'Skin cancer',
+  'Ovarian cancer',
+  'Pancreatic cancer',
+  'Leukemia',
+  'Thyroid cancer',
+]
 
 const CANCER_TREATMENTS = [
   'Surgery',
@@ -20,6 +31,23 @@ const SWELLING_LIMBS = [
   'Left arm',
   'Right leg',
   'Left leg'
+]
+
+const LYMPH_NODE_AREAS = [
+  'Axillary (armpit)',
+  'Inguinal (groin)',
+  'Cervical (neck)',
+  'Supraclavicular (above collarbone)',
+  'Retroperitoneal (abdomen)',
+]
+
+const COMPRESSION_GARMENT_TYPES = [
+  'Arm sleeve',
+  'Leg sleeve',
+  'Gauntlet (hand + arm)',
+  'Stocking (foot + leg)',
+  'Glove',
+  'Bandage wrap',
 ]
 
 const PELVIC_FLOOR_SYMPTOMS = [
@@ -51,17 +79,20 @@ export default function SpecializedCarePage() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formData, setFormData] = useState({
     // Lymphedema module
-    cancerType: '',
+    selectedCancerTypes: [] as string[],
+    otherCancerType: '',
     diagnosedMonth: '',
     diagnosedYear: '',
     treatments: [] as string[],
     lymphNodesRemoved: null as boolean | null,
-    lymphNodesDetails: '',
+    selectedLymphNodeAreas: [] as string[],
+    otherLymphNodeDetails: '',
     swelling: null as boolean | null,
     swellingLimbs: [] as string[],
     swellingStart: '',
     compressionGarments: null as boolean | null,
-    garmentDetails: '',
+    selectedGarmentTypes: [] as string[],
+    otherGarmentDetails: '',
     priorLymphedemaPT: null as boolean | null,
     infections: null as boolean | null,
     infectionDetails: '',
@@ -94,12 +125,6 @@ export default function SpecializedCarePage() {
     fallRisk_q1: '',
     fallRisk_q2: '',
     fallRisk_q3: '',
-    // Consent & Instructions
-    hipaaAcknowledged: false,
-    consentToTreat: false,
-    voiceRecordingConsent: null as boolean | null,
-    financialResponsibility: false,
-    signature: '',
   })
   const [expandedModules, setExpandedModules] = useState<{
     lymphedema: boolean
@@ -138,7 +163,7 @@ export default function SpecializedCarePage() {
 
     // Redirect if no triggers
     if (!savedTriggers.lymphedema && !savedTriggers.pelvicFloor && !savedTriggers.age65Plus) {
-      router.push('/booking/review')
+      router.push('/booking/consent')
       return
     }
 
@@ -152,32 +177,9 @@ export default function SpecializedCarePage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     
-    // Validate signature is required
-    const newErrors: Record<string, string> = {}
-    const isEmptySignature = !formData.signature || 
-                            formData.signature.trim() === '' || 
-                            formData.signature.length < 100 ||
-                            formData.signature === 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-    if (isEmptySignature) {
-      newErrors.signature = 'Please sign your signature above'
-    }
-    
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors)
-      // Scroll to signature field
-      setTimeout(() => {
-        const signatureInput = document.querySelector('input[placeholder="Type your full name to sign"]') as HTMLElement
-        if (signatureInput) {
-          signatureInput.focus()
-          signatureInput.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        }
-      }, 100)
-      return
-    }
-    
     setErrors({})
     sessionStorage.setItem('bookingSpecializedCare', JSON.stringify(formData))
-    router.push('/booking/review')
+    router.push('/booking/consent')
   }
 
   const toggleModule = (module: keyof typeof expandedModules) => {
@@ -185,8 +187,8 @@ export default function SpecializedCarePage() {
   }
 
   // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Specialized Care (7), Review (8), Confirmation (9)
-  const totalSteps = 9
-  const currentStep = 7
+  const totalSteps = 14
+  const currentStep = 11
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -221,13 +223,49 @@ export default function SpecializedCarePage() {
                 {expandedModules.lymphedema && (
                   <div className="card bg-white border border-cairos-border space-y-6">
                     <FormField label="What type of cancer?" required>
-                      <input
-                        type="text"
-                        value={formData.cancerType}
-                        onChange={(e) => setFormData(prev => ({ ...prev, cancerType: e.target.value }))}
-                        className="input-field"
-                        placeholder="e.g., Breast cancer, Lymphoma"
-                      />
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-sm text-gray-600 mb-3">Select any that apply:</p>
+                          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                            {CANCER_TYPES.map(cancerType => (
+                              <label 
+                                key={cancerType}
+                                className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={formData.selectedCancerTypes.includes(cancerType)}
+                                  onChange={() => {
+                                    if (formData.selectedCancerTypes.includes(cancerType)) {
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        selectedCancerTypes: prev.selectedCancerTypes.filter(t => t !== cancerType)
+                                      }))
+                                    } else {
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        selectedCancerTypes: [...prev.selectedCancerTypes, cancerType]
+                                      }))
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded border-2 border-cairos-border"
+                                />
+                                <span className="text-sm">{cancerType}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-sm text-gray-600 mb-2">Or type a different type of cancer:</p>
+                          <input
+                            type="text"
+                            value={formData.otherCancerType}
+                            onChange={(e) => setFormData(prev => ({ ...prev, otherCancerType: e.target.value }))}
+                            className="input-field"
+                            placeholder="Enter type of cancer"
+                          />
+                        </div>
+                      </div>
                     </FormField>
 
                     <FormField label="When were you diagnosed?">
@@ -293,20 +331,56 @@ export default function SpecializedCarePage() {
                             type="radio"
                             name="lymphNodesRemoved"
                             checked={formData.lymphNodesRemoved === false}
-                            onChange={() => setFormData(prev => ({ ...prev, lymphNodesRemoved: false, lymphNodesDetails: '' }))}
+                            onChange={() => setFormData(prev => ({ ...prev, lymphNodesRemoved: false, selectedLymphNodeAreas: [], otherLymphNodeDetails: '' }))}
                             className="w-5 h-5"
                           />
                           <span>No</span>
                         </label>
                       </div>
                       {formData.lymphNodesRemoved === true && (
-                        <input
-                          type="text"
-                          value={formData.lymphNodesDetails}
-                          onChange={(e) => setFormData(prev => ({ ...prev, lymphNodesDetails: e.target.value }))}
-                          className="input-field mt-3"
-                          placeholder="Which area and how many?"
-                        />
+                        <div className="mt-3 space-y-4">
+                          <div>
+                            <p className="text-sm text-gray-600 mb-3">Which area(s)? (select all)</p>
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                              {LYMPH_NODE_AREAS.map(area => (
+                                <label 
+                                  key={area}
+                                  className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={formData.selectedLymphNodeAreas.includes(area)}
+                                    onChange={() => {
+                                      if (formData.selectedLymphNodeAreas.includes(area)) {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          selectedLymphNodeAreas: prev.selectedLymphNodeAreas.filter(a => a !== area)
+                                        }))
+                                      } else {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          selectedLymphNodeAreas: [...prev.selectedLymphNodeAreas, area]
+                                        }))
+                                      }
+                                    }}
+                                    className="w-5 h-5 rounded border-2 border-cairos-border"
+                                  />
+                                  <span className="text-sm">{area}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-sm text-gray-600 mb-2">Or specify a different area and how many:</p>
+                            <input
+                              type="text"
+                              value={formData.otherLymphNodeDetails}
+                              onChange={(e) => setFormData(prev => ({ ...prev, otherLymphNodeDetails: e.target.value }))}
+                              className="input-field"
+                              placeholder="Enter area and number of nodes"
+                            />
+                          </div>
+                        </div>
                       )}
                     </FormField>
 
@@ -384,20 +458,56 @@ export default function SpecializedCarePage() {
                             type="radio"
                             name="compressionGarments"
                             checked={formData.compressionGarments === false}
-                            onChange={() => setFormData(prev => ({ ...prev, compressionGarments: false, garmentDetails: '' }))}
+                            onChange={() => setFormData(prev => ({ ...prev, compressionGarments: false, selectedGarmentTypes: [], otherGarmentDetails: '' }))}
                             className="w-5 h-5"
                           />
                           <span>No</span>
                         </label>
                       </div>
                       {formData.compressionGarments === true && (
-                        <input
-                          type="text"
-                          value={formData.garmentDetails}
-                          onChange={(e) => setFormData(prev => ({ ...prev, garmentDetails: e.target.value }))}
-                          className="input-field mt-3"
-                          placeholder="What type and size?"
-                        />
+                        <div className="mt-3 space-y-4">
+                          <div>
+                            <p className="text-sm text-gray-600 mb-3">What type(s)? (select all)</p>
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                              {COMPRESSION_GARMENT_TYPES.map(garment => (
+                                <label 
+                                  key={garment}
+                                  className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={formData.selectedGarmentTypes.includes(garment)}
+                                    onChange={() => {
+                                      if (formData.selectedGarmentTypes.includes(garment)) {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          selectedGarmentTypes: prev.selectedGarmentTypes.filter(g => g !== garment)
+                                        }))
+                                      } else {
+                                        setFormData(prev => ({
+                                          ...prev,
+                                          selectedGarmentTypes: [...prev.selectedGarmentTypes, garment]
+                                        }))
+                                      }
+                                    }}
+                                    className="w-5 h-5 rounded border-2 border-cairos-border"
+                                  />
+                                  <span className="text-sm">{garment}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-sm text-gray-600 mb-2">Or specify a different type and size:</p>
+                            <input
+                              type="text"
+                              value={formData.otherGarmentDetails}
+                              onChange={(e) => setFormData(prev => ({ ...prev, otherGarmentDetails: e.target.value }))}
+                              className="input-field"
+                              placeholder="Enter type and size"
+                            />
+                          </div>
+                        </div>
                       )}
                     </FormField>
 
@@ -1130,97 +1240,6 @@ export default function SpecializedCarePage() {
               </div>
             )}
 
-            {/* Consent & Instructions */}
-            <div className="mb-8">
-              <h3 className="text-2xl font-semibold mb-4">Consent & Instructions</h3>
-              <div className="border-t border-cairos-border pt-6 space-y-6">
-                {/* HIPAA Notice */}
-                <div className="card bg-blue-50 border border-blue-200 p-4">
-                  <h4 className="font-semibold mb-2">HIPAA Privacy Notice</h4>
-                  <p className="text-sm text-gray-700">
-                    We are required by law to maintain the privacy of your health information and to provide you with notice of our legal duties and privacy practices. 
-                    By proceeding, you acknowledge that you have received our Notice of Privacy Practices.
-                  </p>
-                </div>
-
-                {/* Consent to Treat */}
-                <FormField label="">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.consentToTreat}
-                      onChange={(e) => setFormData(prev => ({ ...prev, consentToTreat: e.target.checked }))}
-                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
-                    />
-                    <span className="text-base">
-                      I consent to physical therapy evaluation and treatment. I understand that I have the right to refuse or discontinue treatment at any time.
-                    </span>
-                  </label>
-                </FormField>
-
-                {/* Voice Recording Consent */}
-                <FormField label="Our software may record our conversation to improve documentation. Is that okay?">
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="voiceRecording"
-                        checked={formData.voiceRecordingConsent === true}
-                        onChange={() => setFormData(prev => ({ ...prev, voiceRecordingConsent: true }))}
-                        className="w-5 h-5"
-                      />
-                      <span>Yes</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="voiceRecording"
-                        checked={formData.voiceRecordingConsent === false}
-                        onChange={() => setFormData(prev => ({ ...prev, voiceRecordingConsent: false }))}
-                        className="w-5 h-5"
-                      />
-                      <span>No</span>
-                    </label>
-                  </div>
-                </FormField>
-
-                {/* Financial Responsibility */}
-                <FormField label="">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.financialResponsibility}
-                      onChange={(e) => setFormData(prev => ({ ...prev, financialResponsibility: e.target.checked }))}
-                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
-                    />
-                    <span className="text-base">
-                      I understand that I am financially responsible for all charges not covered by my insurance, including copays, deductibles, and any non-covered services.
-                    </span>
-                  </label>
-                </FormField>
-
-                {/* Signature */}
-                <FormField label="Digital Signature" required error={errors.signature}>
-                  <SignaturePad
-                    value={formData.signature}
-                    onChange={(signature) => {
-                      setFormData(prev => ({ ...prev, signature }))
-                      if (errors.signature) {
-                        setErrors(prev => ({ ...prev, signature: '' }))
-                      }
-                    }}
-                    error={errors.signature}
-                    onErrorChange={(error) => {
-                      if (error === '') {
-                        setErrors(prev => ({ ...prev, signature: '' }))
-                      }
-                    }}
-                  />
-                  <p className="text-xs text-gray-500 mt-2">By signing above, you are providing your digital signature</p>
-                </FormField>
-              </div>
-            </div>
-
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
@@ -1233,7 +1252,7 @@ export default function SpecializedCarePage() {
                 type="submit"
                 className="btn-primary flex-1"
               >
-                Review & Confirm
+                Continue
               </button>
             </div>
           </form>

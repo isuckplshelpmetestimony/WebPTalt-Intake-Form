@@ -6,14 +6,16 @@ import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
 
 const MEDICAL_CONDITIONS = {
-  cardiovascular: ['High blood pressure', 'Heart disease', 'Pacemaker', 'Blood clots (DVT)', 'Blood thinners'],
-  musculoskeletal: ['Arthritis', 'Osteoporosis', 'Previous fractures'],
-  metabolic: ['Diabetes'],
-  respiratory: ['Asthma', 'COPD'],
-  neurological: ['Stroke history', 'Migraines/headaches'],
-  lymphatic: ['Lymphedema', 'Lymph node removal/surgery', 'Other lymphatic conditions'],
+  cardiovascular: ['High blood pressure', 'Heart disease', 'Pacemaker', 'Blood clots (DVT)', 'Blood thinners', 'None'],
+  musculoskeletal: ['Arthritis', 'Osteoporosis', 'Previous fractures', 'None'],
+  metabolic: ['Diabetes', 'None'],
+  respiratory: ['Asthma', 'COPD', 'None'],
+  neurological: ['Stroke history', 'Migraines/headaches', 'None'],
+  lymphatic: ['Lymphedema', 'Lymph node removal/surgery', 'Other lymphatic conditions', 'None'],
   other: ['Cancer (current/past)', 'Autoimmune disease', 'None of the above'],
 }
+
+const COMMON_DIABETES_MEDICATIONS = ['Metformin', 'Glipizide', 'Insulin', 'Glimepiride', 'Pioglitazone', 'Glyburide', 'Januvia', 'Invokana']
 
 const CATEGORY_QUESTIONS = {
   cardiovascular: {
@@ -186,7 +188,7 @@ export default function HealthBackgroundPage() {
     conditions: [] as string[],
     otherConditions: '',
     medications: [] as string[],
-    medicationInput: '',
+    otherMedications: '',
     bringMedications: false,
     priorPT: false,
     priorPTDetails: '',
@@ -246,23 +248,54 @@ export default function HealthBackgroundPage() {
     setShowMedicationRequired(hasRequiredCondition && formData.medications.length === 0 && !formData.bringMedications)
   }, [formData.conditions, formData.medications, formData.bringMedications])
 
-  const toggleCondition = (condition: string) => {
-    setFormData(prev => ({
-      ...prev,
-      conditions: prev.conditions.includes(condition)
-        ? prev.conditions.filter(c => c !== condition)
-        : [...prev.conditions, condition]
-    }))
-  }
-
-  const addMedication = () => {
-    if (formData.medicationInput.trim()) {
-      setFormData(prev => ({
-        ...prev,
-        medications: [...prev.medications, prev.medicationInput.trim()],
-        medicationInput: ''
-      }))
-    }
+  const toggleCondition = (condition: string, category: string) => {
+    setFormData(prev => {
+      const isSelected = prev.conditions.includes(condition)
+      
+      // Get all conditions in this category
+      const categoryConditions = MEDICAL_CONDITIONS[category as keyof typeof MEDICAL_CONDITIONS] || []
+      const otherConditions = categoryConditions.filter(c => c !== 'None')
+      const isNone = condition === 'None'
+      const categoryNoneKey = `${category}_None`
+      
+      // If "None" is being selected for this category
+      if (isNone) {
+        const isNoneSelected = prev.conditions.includes(categoryNoneKey)
+        if (isNoneSelected) {
+          // Deselecting "None" for this category
+          return {
+            ...prev,
+            conditions: prev.conditions.filter(c => c !== categoryNoneKey)
+          }
+        } else {
+          // Selecting "None" - clear all other conditions in THIS category only
+          const conditionsToRemove = otherConditions.filter(c => prev.conditions.includes(c))
+          const filteredConditions = prev.conditions.filter(c => !otherConditions.includes(c) && c !== categoryNoneKey)
+          
+          return {
+            ...prev,
+            conditions: [...filteredConditions, categoryNoneKey]
+          }
+        }
+      }
+      
+      // If any other condition in this category is being selected
+      if (!isSelected) {
+        // Remove "None" for this category if it's selected (since we're selecting a specific condition)
+        const newConditions = prev.conditions.filter(c => c !== categoryNoneKey)
+        
+        return {
+          ...prev,
+          conditions: [...newConditions, condition]
+        }
+      } else {
+        // Deselecting a condition
+        return {
+          ...prev,
+          conditions: prev.conditions.filter(c => c !== condition)
+        }
+      }
+    })
   }
 
   const removeMedication = (med: string) => {
@@ -291,7 +324,10 @@ export default function HealthBackgroundPage() {
 
   const hasCategoryConditions = (category: string) => {
     const categoryConditions = MEDICAL_CONDITIONS[category as keyof typeof MEDICAL_CONDITIONS] || []
-    return categoryConditions.some(condition => formData.conditions.includes(condition))
+    const otherConditions = categoryConditions.filter(c => c !== 'None')
+    const categoryNoneKey = `${category}_None`
+    // Only show follow-up questions if specific conditions are selected (not if "None" is selected)
+    return otherConditions.some(condition => formData.conditions.includes(condition)) && !formData.conditions.includes(categoryNoneKey)
   }
 
   const shouldShowQuestion = (question: any) => {
@@ -318,12 +354,12 @@ export default function HealthBackgroundPage() {
       lymphedema: hasCancer
     }))
     
-    router.push('/booking/safety-check')
+    router.push('/booking/medical-history')
   }
 
   // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Review (7), Confirmation (8)
   // + 1 if specialized care needed (becomes step 7, pushes Review to 8, Confirmation to 9)
-  const totalSteps = hasTriggers ? 9 : 8
+  const totalSteps = hasTriggers ? 13 : 12
   const currentStep = 4
 
   return (
@@ -350,6 +386,7 @@ export default function HealthBackgroundPage() {
                           {category === 'metabolic' && '🍬'}
                           {category === 'respiratory' && '🫁'}
                           {category === 'neurological' && '🧠'}
+                          {category === 'lymphatic' && '💧'}
                           {category === 'other' && '🎗️'}
                           {category === 'cardiovascular' && 'Heart & Circulation'}
                           {category === 'musculoskeletal' && 'Bones & Joints'}
@@ -360,17 +397,36 @@ export default function HealthBackgroundPage() {
                           {category === 'other' && 'Other'}
                         </h4>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                          {conditions.map(condition => (
-                            <label key={condition} className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50">
-                              <input
-                                type="checkbox"
-                                checked={formData.conditions.includes(condition)}
-                                onChange={() => toggleCondition(condition)}
-                                className="w-5 h-5 rounded border-2 border-cairos-border"
-                              />
-                              <span className="text-sm">{condition}</span>
-                            </label>
-                          ))}
+                          {conditions.map(condition => {
+                            const categoryNoneKey = `${category}_None`
+                            const isNone = condition === 'None'
+                            const isNoneSelected = formData.conditions.includes(categoryNoneKey)
+                            const categoryConditions = conditions.filter(c => c !== 'None')
+                            const hasAnyCategoryCondition = categoryConditions.some(c => formData.conditions.includes(c))
+                            const isDisabled = isNoneSelected && !isNone
+                            
+                            return (
+                              <label 
+                                key={`${category}-${condition}`}
+                                className={`flex items-center gap-2 p-2 rounded ${
+                                  isDisabled 
+                                    ? 'cursor-not-allowed opacity-50' 
+                                    : 'cursor-pointer hover:bg-gray-50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isNone ? isNoneSelected : formData.conditions.includes(condition)}
+                                  onChange={() => toggleCondition(condition, category)}
+                                  disabled={isDisabled}
+                                  className="w-5 h-5 rounded border-2 border-cairos-border disabled:cursor-not-allowed"
+                                />
+                                <span className={`text-sm ${isDisabled ? 'text-gray-400' : isNone ? 'font-medium' : ''}`}>
+                                  {condition}
+                                </span>
+                              </label>
+                            )
+                          })}
                         </div>
                       </div>
                     ))}
@@ -500,26 +556,51 @@ export default function HealthBackgroundPage() {
                   <div className="card bg-yellow-50 border border-yellow-200 mt-6">
                     <p className="font-semibold mb-2">⚠️ You selected: {formData.conditions.find(c => ['Diabetes', 'Blood thinners', 'Cancer (current/past)', 'Pacemaker'].includes(c))}</p>
                     <p className="text-sm mb-4">Please list your medications (required)</p>
-                    <div className="space-y-3">
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={formData.medicationInput}
-                          onChange={(e) => setFormData(prev => ({ ...prev, medicationInput: e.target.value }))}
-                          onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addMedication())}
-                          className="input-field flex-1"
-                          placeholder="Enter medication name"
+                    <div className="space-y-4">
+                      {formData.conditions.includes('Diabetes') && (
+                        <div>
+                          <p className="text-sm font-medium mb-3">Select any diabetes medications you're taking:</p>
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            {COMMON_DIABETES_MEDICATIONS.map(medication => (
+                              <label 
+                                key={medication}
+                                className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-white"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={formData.medications.includes(medication)}
+                                  onChange={() => {
+                                    if (formData.medications.includes(medication)) {
+                                      removeMedication(medication)
+                                    } else {
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        medications: [...prev.medications, medication]
+                                      }))
+                                    }
+                                  }}
+                                  className="w-5 h-5 rounded border-2 border-cairos-border"
+                                />
+                                <span className="text-sm">{medication}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-sm font-medium mb-2">Or type any other medications if they're not listed above:</p>
+                        <textarea
+                          value={formData.otherMedications}
+                          onChange={(e) => setFormData(prev => ({ ...prev, otherMedications: e.target.value }))}
+                          className="input-field w-full min-h-[100px]"
+                          placeholder="List any other medications, vitamins, or supplements (name and dosage if known)..."
+                          maxLength={1000}
                         />
-                        <button
-                          type="button"
-                          onClick={addMedication}
-                          className="btn-secondary whitespace-nowrap"
-                        >
-                          Add
-                        </button>
+                        <p className="text-xs text-gray-500 mt-1">Don't worry about exact spelling - we'll review together</p>
                       </div>
                       {formData.medications.length > 0 && (
                         <div className="space-y-2">
+                          <p className="text-sm font-medium">Selected medications:</p>
                           {formData.medications.map((med, idx) => (
                             <div key={idx} className="flex items-center justify-between bg-white p-2 rounded">
                               <span className="text-sm">• {med}</span>

@@ -150,10 +150,9 @@ export default function SafetyCheckPage() {
     }
   }
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Review (7), Confirmation (8)
-  // + 1 if specialized care needed (becomes step 7, pushes Review to 8, Confirmation to 9)
-  const totalSteps = hasTriggers ? 9 : 8
-  const currentStep = 5
+  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Medical History (5), Safety Check (6), Goals (7), Depression Screening (8), Other Screenings (9), Occupation & Treatments (10), Specialized Care (11 if triggers), Consent (11/12), Review (12/13), Confirmation (13/14)
+  const totalSteps = hasTriggers ? 14 : 13
+  const currentStep = 6
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -695,7 +694,7 @@ export default function SafetyCheckPage() {
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
-                onClick={() => router.push('/booking/health-background')}
+                onClick={() => router.push('/booking/medical-history')}
                 className="btn-secondary flex-1"
               >
                 ← Back
@@ -704,7 +703,7 @@ export default function SafetyCheckPage() {
                 type="submit"
                 className="btn-primary flex-1"
               >
-                {hasTriggers ? 'Continue to Specialized Care' : 'Continue to Goals'}
+                {hasTriggers ? 'Continue to Specialized Care' : 'Continue'}
               </button>
             </div>
           </form>
