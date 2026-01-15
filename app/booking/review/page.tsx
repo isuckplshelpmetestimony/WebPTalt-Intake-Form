@@ -82,9 +82,9 @@ export default function ReviewPage() {
 
   const isSubmitDisabled = !consents.hipaaAccepted
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Medical History (5), Safety Check (6), Goals (7), Depression Screening (8), Other Screenings (9), Occupation & Treatments (10), Specialized Care (11 if triggers), Consent (11/12), Review (12/13), Confirmation (13/14)
-  const totalSteps = hasTriggers ? 14 : 13
-  const currentStep = hasTriggers ? 13 : 12
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent (6), Review (7), Confirmation (8)
+  const totalSteps = 8
+  const currentStep = 7
 
   if (!bookingData) return null
 
@@ -209,7 +209,7 @@ export default function ReviewPage() {
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
-                onClick={() => router.push('/booking/consent')}
+                onClick={() => router.push('/booking/specialized-care')}
                 className="btn-secondary flex-1"
               >
                 ← Back

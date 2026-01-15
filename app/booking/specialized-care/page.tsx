@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
+import SignaturePad from '@/components/SignaturePad'
 const CANCER_TYPES = [
   'Breast cancer',
   'Lymphoma',
@@ -76,7 +77,15 @@ export default function SpecializedCarePage() {
     pelvicFloor?: boolean
     age65Plus?: boolean
   }>({})
+  const [hasTriggers, setHasTriggers] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [consentData, setConsentData] = useState({
+    hipaaAcknowledged: false,
+    consentToTreat: false,
+    voiceRecordingConsent: null as boolean | null,
+    financialResponsibility: false,
+    signature: '',
+  })
   const [formData, setFormData] = useState({
     // Lymphedema module
     selectedCancerTypes: [] as string[],
@@ -160,16 +169,16 @@ export default function SpecializedCarePage() {
     // Check triggers
     const savedTriggers = JSON.parse(sessionStorage.getItem('healthHistoryTriggers') || '{}')
     setTriggers(savedTriggers)
-
-    // Redirect if no triggers
-    if (!savedTriggers.lymphedema && !savedTriggers.pelvicFloor && !savedTriggers.age65Plus) {
-      router.push('/booking/consent')
-      return
-    }
+    setHasTriggers(savedTriggers.lymphedema || savedTriggers.pelvicFloor || savedTriggers.age65Plus)
 
     const savedData = sessionStorage.getItem('bookingSpecializedCare')
     if (savedData) {
       setFormData(JSON.parse(savedData))
+    }
+
+    const savedConsent = sessionStorage.getItem('bookingConsent')
+    if (savedConsent) {
+      setConsentData(JSON.parse(savedConsent))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []) // Only run on mount
@@ -179,16 +188,18 @@ export default function SpecializedCarePage() {
     
     setErrors({})
     sessionStorage.setItem('bookingSpecializedCare', JSON.stringify(formData))
-    router.push('/booking/consent')
+    sessionStorage.setItem('bookingConsent', JSON.stringify(consentData))
+    // Step 6 now combines Specialized Care, Consent, and Review
+    router.push('/booking/confirmation')
   }
 
   const toggleModule = (module: keyof typeof expandedModules) => {
     setExpandedModules(prev => ({ ...prev, [module]: !prev[module] }))
   }
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Specialized Care (7), Review (8), Confirmation (9)
-  const totalSteps = 14
-  const currentStep = 11
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent+Review (6), Confirmation (7)
+  const totalSteps = 7
+  const currentStep = 6
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -196,15 +207,21 @@ export default function SpecializedCarePage() {
         <div className="card-white">
           <ProgressIndicator current={currentStep} total={totalSteps} />
           
-          <h2 className="text-3xl font-bold mb-2">Specialized Care</h2>
-          <p className="text-lg text-gray-600 mb-8">(~8 min)</p>
+          <h2 className="text-3xl font-bold mb-2">
+            {hasTriggers ? 'Specialized Care & Consent' : 'Consent & Instructions'}
+          </h2>
+          <p className="text-lg text-gray-600 mb-8">
+            {hasTriggers ? '(~8 min)' : '(~2 min)'}
+          </p>
           
-          <div className="mb-4">
-            <p className="text-sm text-gray-600 flex items-start gap-2">
-              <span>ℹ️</span>
-              <span>Based on your responses, these additional questions help us provide specialized care.</span>
-            </p>
-          </div>
+          {hasTriggers && (
+            <div className="mb-4">
+              <p className="text-sm text-gray-600 flex items-start gap-2">
+                <span>ℹ️</span>
+                <span>Based on your responses, these additional questions help us provide specialized care.</span>
+              </p>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             {/* Module A: Cancer Treatment History */}
@@ -1240,10 +1257,94 @@ export default function SpecializedCarePage() {
               </div>
             )}
 
+            {/* Consent Section */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Consent & Instructions</h3>
+              <p className="text-lg text-gray-600 mb-4">Please review and sign the required consents</p>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                {/* HIPAA Notice */}
+                <div className="card bg-blue-50 border border-blue-200 p-4">
+                  <h4 className="font-semibold mb-2">HIPAA Privacy Notice</h4>
+                  <p className="text-sm text-gray-700">
+                    We are required by law to maintain the privacy of your health information and to provide you with notice of our legal duties and privacy practices. 
+                    By proceeding, you acknowledge that you have received our Notice of Privacy Practices.
+                  </p>
+                </div>
+
+                {/* Consent to Treat */}
+                <FormField label="">
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentData.consentToTreat}
+                      onChange={(e) => setConsentData(prev => ({ ...prev, consentToTreat: e.target.checked }))}
+                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
+                    />
+                    <span className="text-base">
+                      I consent to physical therapy evaluation and treatment. I understand that I have the right to refuse or discontinue treatment at any time.
+                    </span>
+                  </label>
+                </FormField>
+
+                {/* Voice Recording Consent */}
+                <FormField label="Our specialized software helps us better understand your needs and provide the best care possible. May we record our conversation to improve your diagnosis and treatment?">
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="voiceRecording"
+                        checked={consentData.voiceRecordingConsent === true}
+                        onChange={() => setConsentData(prev => ({ ...prev, voiceRecordingConsent: true }))}
+                        className="w-5 h-5"
+                      />
+                      <span>Yes</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="voiceRecording"
+                        checked={consentData.voiceRecordingConsent === false}
+                        onChange={() => setConsentData(prev => ({ ...prev, voiceRecordingConsent: false }))}
+                        className="w-5 h-5"
+                      />
+                      <span>No</span>
+                    </label>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-2">This helps us serve you better by ensuring we capture all the details of your condition and concerns.</p>
+                </FormField>
+
+                {/* Financial Responsibility */}
+                <FormField label="">
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consentData.financialResponsibility}
+                      onChange={(e) => setConsentData(prev => ({ ...prev, financialResponsibility: e.target.checked }))}
+                      className="w-5 h-5 mt-1 rounded border-2 border-cairos-border"
+                    />
+                    <span className="text-base">
+                      I understand that I am financially responsible for all charges not covered by my insurance, including copays, deductibles, and any non-covered services.
+                    </span>
+                  </label>
+                </FormField>
+
+                {/* Signature */}
+                <FormField label="Digital Signature">
+                  <SignaturePad
+                    value={consentData.signature}
+                    onChange={(signature) => {
+                      setConsentData(prev => ({ ...prev, signature }))
+                    }}
+                  />
+                  <p className="text-xs text-gray-500 mt-2">By signing above, you are providing your digital signature</p>
+                </FormField>
+              </div>
+            </div>
+
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
-                onClick={() => router.push('/booking/goals')}
+                onClick={() => router.push('/booking/other-screenings')}
                 className="btn-secondary flex-1"
               >
                 ← Back

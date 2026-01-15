@@ -58,6 +58,35 @@ export default function OtherScreeningsPage() {
   const [hasTriggers, setHasTriggers] = useState(false)
   const [age65Plus, setAge65Plus] = useState(false)
   const [isMedicare, setIsMedicare] = useState(false)
+  const [occupationData, setOccupationData] = useState({
+    occupation: '',
+    treatments: [] as string[],
+    otherTreatment: '',
+  })
+  
+  const OCCUPATION_OPTIONS = [
+    'Office / desk work',
+    'Healthcare worker',
+    'Education (teacher, school staff)',
+    'Construction / trades / manual labor',
+    'Retail / food service',
+    'Driver (delivery, rideshare, truck)',
+    'Manufacturing / warehouse',
+    'Student',
+    'Homemaker / caregiver',
+    'Retired',
+    'Unemployed / job seeking',
+  ]
+  
+  const TREATMENT_OPTIONS = [
+    'Physical Therapy',
+    'Chiropractic',
+    'Massage',
+    'Acupuncture',
+    'Surgery',
+    'Medication',
+    'Other',
+  ]
 
   useEffect(() => {
     const saved = sessionStorage.getItem('bookingData')
@@ -88,6 +117,11 @@ export default function OtherScreeningsPage() {
       setFormData(JSON.parse(savedScreenings))
     }
 
+    const savedOccupation = sessionStorage.getItem('bookingOccupationTreatments')
+    if (savedOccupation) {
+      setOccupationData(JSON.parse(savedOccupation))
+    }
+
     const triggers = JSON.parse(sessionStorage.getItem('healthHistoryTriggers') || '{}')
     setHasTriggers(triggers.lymphedema || triggers.pelvicFloor || triggers.age65Plus)
   }, [router])
@@ -96,7 +130,10 @@ export default function OtherScreeningsPage() {
     e.preventDefault()
     setErrors({})
     sessionStorage.setItem('bookingOtherScreenings', JSON.stringify(formData))
-    router.push('/booking/occupation-treatments')
+    sessionStorage.setItem('bookingOccupationTreatments', JSON.stringify(occupationData))
+    
+    // Always go to specialized-care (which now includes consent)
+    router.push('/booking/specialized-care')
   }
 
   const calculateBMI = () => {
@@ -118,8 +155,18 @@ export default function OtherScreeningsPage() {
 
   const bmi = calculateBMI()
 
-  const totalSteps = hasTriggers ? 13 : 12
-  const currentStep = 9
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent+Review (6), Confirmation (7)
+  const totalSteps = 7
+  const currentStep = 5
+
+  const toggleTreatment = (treatment: string) => {
+    setOccupationData(prev => ({
+      ...prev,
+      treatments: prev.treatments.includes(treatment)
+        ? prev.treatments.filter(t => t !== treatment)
+        : [...prev.treatments, treatment]
+    }))
+  }
 
   const showSDOH = age65Plus || isMedicare
 
@@ -130,7 +177,6 @@ export default function OtherScreeningsPage() {
           <ProgressIndicator current={currentStep} total={totalSteps} />
           
           <h2 className="text-3xl font-bold mb-2">A Few More Health Questions</h2>
-          <p className="text-lg text-gray-600 mb-8">Optional - for patients 65+ or Medicare</p>
 
           <form onSubmit={handleSubmit}>
             {/* Social Drivers of Health (conditional) */}
@@ -428,10 +474,66 @@ export default function OtherScreeningsPage() {
               </div>
             </div>
 
+            {/* Occupation & Treatments Section */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Occupation & Treatments</h3>
+              <p className="text-lg text-gray-600 mb-4">Help us understand your background</p>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                <FormField label="What is your occupation?">
+                  <div className="space-y-2">
+                    {OCCUPATION_OPTIONS.map(option => (
+                      <label
+                        key={option}
+                        className="flex items-center gap-2 cursor-pointer"
+                      >
+                        <input
+                          type="radio"
+                          name="occupation"
+                          value={option}
+                          checked={occupationData.occupation === option}
+                          onChange={(e) => setOccupationData(prev => ({ ...prev, occupation: e.target.value }))}
+                          className="w-4 h-4"
+                        />
+                        <span className="text-sm">{option}</span>
+                      </label>
+                    ))}
+                  </div>
+                </FormField>
+
+                <FormField label="What treatments have you tried for this condition? (select all that apply)">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    {TREATMENT_OPTIONS.map(treatment => (
+                      <label key={treatment} className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                        <input
+                          type="checkbox"
+                          checked={occupationData.treatments.includes(treatment)}
+                          onChange={() => toggleTreatment(treatment)}
+                          className="w-5 h-5 rounded border-2 border-cairos-border"
+                        />
+                        <span className="text-sm">{treatment}</span>
+                      </label>
+                    ))}
+                  </div>
+                </FormField>
+
+                {occupationData.treatments.includes('Other') && (
+                  <FormField label="Other treatment">
+                    <input
+                      type="text"
+                      value={occupationData.otherTreatment}
+                      onChange={(e) => setOccupationData(prev => ({ ...prev, otherTreatment: e.target.value }))}
+                      className="input-field"
+                      placeholder="Please specify..."
+                    />
+                  </FormField>
+                )}
+              </div>
+            </div>
+
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
-                onClick={() => router.push('/booking/depression-screening')}
+                onClick={() => router.push('/booking/safety-check')}
                 className="btn-secondary flex-1"
               >
                 ← Back

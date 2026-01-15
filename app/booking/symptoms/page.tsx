@@ -18,13 +18,56 @@ const PAIN_TIMING = [
 ]
 
 const AGGRAVATING_FACTORS = [
-  'Movement/activity', 'Reaching overhead', 'Sitting', 'Bending forward',
-  'Standing', 'Lifting', 'Lying on affected side'
+  'Movement/activity',
+  'Reaching overhead',
+  'Sitting',
+  'Standing',
+  'Walking',
+  'Running or jogging',
+  'Bending forward',
+  'Twisting',
+  'Lifting or carrying',
+  'Household chores',
+  'Work activities',
+  'Exercise / sports',
+  'Lying on affected side',
+  'Driving',
+  'Going up/down stairs',
+  'Other activities (will discuss with therapist)',
 ]
 
 const EASING_FACTORS = [
-  'Rest', 'Ice', 'Heat', 'Movement/stretching', 
-  'Pain medication', 'Specific positions'
+  'Rest',
+  'Ice',
+  'Heat',
+  'Movement/stretching',
+  'Pain medication',
+  'Specific positions',
+  'Lying down',
+  'Sitting',
+  'Standing',
+  'Walking',
+  'Gentle exercise',
+  'Massage',
+  'Elevation',
+  'Compression',
+  'Changing positions',
+  'Avoiding certain activities',
+  'Other (will discuss with therapist)',
+]
+
+const ONSET_DETAILS_OPTIONS = [
+  'Started suddenly after an injury or accident',
+  'Started gradually over time',
+  'Started after a specific activity or movement',
+  'Started after surgery',
+  'Started after a period of inactivity',
+  'Started after starting a new job or activity',
+  'Started during or after pregnancy',
+  'Started after a fall',
+  'Started after lifting something heavy',
+  'Started after a sports injury',
+  'Other (will discuss with therapist)',
 ]
 
 export default function SymptomsPage() {
@@ -37,7 +80,7 @@ export default function SymptomsPage() {
     bestIntensity: 5,
     onsetDate: '',
     onsetApproximate: false,
-    onsetDetails: '',
+    onsetDetails: [] as string[],
     // Symptom Quality/Description
     painQualities: [] as string[],
     radiatingLocation: '',
@@ -51,9 +94,7 @@ export default function SymptomsPage() {
     symptomDuration: '',
     // Aggravating & Easing Factors
     aggravatingFactors: [] as string[],
-    otherAggravating: '',
     easingFactors: [] as string[],
-    otherEasing: '',
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -81,7 +122,16 @@ export default function SymptomsPage() {
     // Restore saved symptom data if available
     const bookingData = JSON.parse(saved)
     if (bookingData.symptoms) {
-      setFormData(prev => ({ ...prev, ...bookingData.symptoms }))
+      const symptomsData = bookingData.symptoms
+      setFormData(prev => ({
+        ...prev,
+        ...symptomsData,
+        onsetDetails: Array.isArray(symptomsData.onsetDetails)
+          ? symptomsData.onsetDetails
+          : symptomsData.onsetDetails
+            ? [symptomsData.onsetDetails]
+            : [],
+      }))
     }
 
     // Check for existing triggers to determine total steps
@@ -146,7 +196,7 @@ export default function SymptomsPage() {
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">
       <div className="card max-w-[600px] w-full">
-        <ProgressIndicator current={3} total={hasTriggers ? 13 : 12} />
+        <ProgressIndicator current={2} total={7} />
         
         <h2 className="text-3xl font-bold mb-2">What Brings You In?</h2>
         <p className="text-lg text-gray-600 mb-8">Help us understand your symptoms</p>
@@ -258,23 +308,33 @@ export default function SymptomsPage() {
               onChange={(value) => setFormData(prev => ({ ...prev, onsetDate: value }))}
               className="mb-3"
             />
-            <label className="flex items-center gap-2 cursor-pointer mt-3">
-              <input
-                type="checkbox"
-                checked={formData.onsetApproximate}
-                onChange={(e) => setFormData(prev => ({ ...prev, onsetApproximate: e.target.checked }))}
-                className="w-5 h-5 rounded border-2 border-cairos-border"
-              />
-              <span className="text-base">Not sure - this is my best guess</span>
-            </label>
-            <textarea
-              value={formData.onsetDetails}
-              onChange={(e) => setFormData(prev => ({ ...prev, onsetDetails: e.target.value }))}
-              placeholder="Tell us more about when this started..."
-              className="input-field mt-3 min-h-[100px]"
-              maxLength={500}
-            />
-            <p className="text-xs text-gray-500 mt-1">{formData.onsetDetails.length}/500</p>
+            <div className="mt-3">
+              <p className="text-sm font-medium mb-2">Tell us more about when this started (select all that apply):</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {ONSET_DETAILS_OPTIONS.map(option => (
+                  <label 
+                    key={option}
+                    className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={formData.onsetDetails.includes(option)}
+                      onChange={(e) => {
+                        const checked = e.target.checked
+                        setFormData(prev => ({
+                          ...prev,
+                          onsetDetails: checked
+                            ? [...prev.onsetDetails, option]
+                            : prev.onsetDetails.filter(o => o !== option),
+                        }))
+                      }}
+                      className="w-5 h-5 rounded border-2 border-cairos-border"
+                    />
+                    <span className="text-sm">{option}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </FormField>
 
           {/* Symptom Description/Quality */}
@@ -521,13 +581,6 @@ export default function SymptomsPage() {
                     </label>
                   ))}
                 </div>
-                <input
-                  type="text"
-                  value={formData.otherAggravating}
-                  onChange={(e) => setFormData(prev => ({ ...prev, otherAggravating: e.target.value }))}
-                  className="input-field mt-3"
-                  placeholder="Other (specify)"
-                />
               </FormField>
 
               <FormField label="What makes it better? (select all)">
@@ -546,13 +599,6 @@ export default function SymptomsPage() {
                     </label>
                   ))}
                 </div>
-                <input
-                  type="text"
-                  value={formData.otherEasing}
-                  onChange={(e) => setFormData(prev => ({ ...prev, otherEasing: e.target.value }))}
-                  className="input-field mt-3"
-                  placeholder="Other (specify)"
-                />
               </FormField>
             </div>
           </div>
@@ -560,7 +606,7 @@ export default function SymptomsPage() {
           <div className="flex gap-4 mt-8">
             <button
               type="button"
-              onClick={() => router.push('/booking/insurance')}
+              onClick={() => router.push('/booking/contact')}
               className="btn-secondary flex-1"
             >
               ← Back

@@ -39,9 +39,9 @@ export default function ConfirmationPage() {
 
   if (!bookingData) return null
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Medical History (5), Safety Check (6), Goals (7), Depression Screening (8), Other Screenings (9), Occupation & Treatments (10), Specialized Care (11 if triggers), Consent (11/12), Review (12/13), Confirmation (13/14)
-  const totalSteps = hasTriggers ? 14 : 13
-  const currentStep = totalSteps
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent+Review (6), Confirmation (7)
+  const totalSteps = 7
+  const currentStep = 7
 
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">

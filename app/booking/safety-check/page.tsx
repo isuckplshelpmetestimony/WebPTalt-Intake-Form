@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
+import QuickSelectButtons from '@/components/QuickSelectButtons'
 
 const PHQ2_QUESTIONS = [
   'Little interest or pleasure in doing things?',
@@ -48,6 +49,30 @@ const FEAR_BELIEFS_SCALE = [
   { value: 'strongly-agree', label: 'Strongly agree' }
 ]
 
+const PHQ2_QUESTIONS_DEPRESSION = [
+  "Over the past 2 weeks, have you had little interest or pleasure in doing things?",
+  "Over the past 2 weeks, have you felt down, depressed, or hopeless?",
+]
+
+const PHQ9_QUESTIONS_DEPRESSION = [
+  "Over the past 2 weeks, how often have you been bothered by little interest or pleasure in doing things?",
+  "Over the past 2 weeks, how often have you been bothered by feeling down, depressed, or hopeless?",
+  "Over the past 2 weeks, how often have you been bothered by trouble falling or staying asleep, or sleeping too much?",
+  "Over the past 2 weeks, how often have you been bothered by feeling tired or having little energy?",
+  "Over the past 2 weeks, how often have you been bothered by poor appetite or overeating?",
+  "Over the past 2 weeks, how often have you been bothered by feeling bad about yourself or that you are a failure or have let yourself or your family down?",
+  "Over the past 2 weeks, how often have you been bothered by trouble concentrating on things, such as reading the newspaper or watching television?",
+  "Over the past 2 weeks, how often have you been bothered by moving or speaking so slowly that other people could have noticed. Or the opposite - being so fidgety or restless that you have been moving around a lot more than usual?",
+  "Over the past 2 weeks, how often have you been bothered by thoughts that you would be better off dead, or of hurting yourself?",
+]
+
+const RESPONSE_OPTIONS_DEPRESSION = [
+  { value: 'not_at_all', label: 'Not at all' },
+  { value: 'several_days', label: 'Several days' },
+  { value: 'more_than_half', label: 'More than half the days' },
+  { value: 'nearly_every_day', label: 'Nearly every day' },
+]
+
 export default function SafetyCheckPage() {
   const router = useRouter()
   const [formData, setFormData] = useState({
@@ -85,6 +110,25 @@ export default function SafetyCheckPage() {
     workCaused: '',
   })
   const [hasTriggers, setHasTriggers] = useState(false)
+  const [goalsData, setGoalsData] = useState({
+    // Functional Activities
+    difficultActivities: [] as string[],
+    activityStatuses: {} as Record<string, { status: string; isGoal: boolean; level: string }>,
+    restrictions: [] as string[],
+    lastDateWorked: '',
+    // Functional Goals
+    functionalLimitations: [] as string[],
+    functionalGoals: [] as string[],
+    additionalInfo: [] as string[],
+  })
+  const [depressionData, setDepressionData] = useState({
+    phq2_q1: '',
+    phq2_q2: '',
+    phq9: {} as Record<number, string>,
+    showPHQ9: false,
+    phq9Declined: false,
+  })
+  const [showPreVisitReminder, setShowPreVisitReminder] = useState(false)
 
   useEffect(() => {
     // Detect page refresh and clear sessionStorage
@@ -110,6 +154,39 @@ export default function SafetyCheckPage() {
     const savedSafety = sessionStorage.getItem('bookingSafetyCheck')
     if (savedSafety) {
       setFormData(JSON.parse(savedSafety))
+    }
+
+    const savedGoals = sessionStorage.getItem('bookingGoals')
+    if (savedGoals) {
+      const parsed = JSON.parse(savedGoals)
+      setGoalsData({
+        ...parsed,
+        restrictions: Array.isArray(parsed.restrictions)
+          ? parsed.restrictions
+          : parsed.restrictions
+            ? [parsed.restrictions]
+            : [],
+        functionalLimitations: Array.isArray(parsed.functionalLimitations)
+          ? parsed.functionalLimitations
+          : parsed.functionalLimitations
+            ? [parsed.functionalLimitations]
+            : [],
+        functionalGoals: Array.isArray(parsed.functionalGoals)
+          ? parsed.functionalGoals
+          : parsed.functionalGoals
+            ? [parsed.functionalGoals]
+            : [],
+        additionalInfo: Array.isArray(parsed.additionalInfo)
+          ? parsed.additionalInfo
+          : parsed.additionalInfo
+            ? [parsed.additionalInfo]
+            : [],
+      })
+    }
+
+    const savedDepression = sessionStorage.getItem('bookingDepressionScreening')
+    if (savedDepression) {
+      setDepressionData(JSON.parse(savedDepression))
     }
     
     // Check for triggers to determine if we need specialized care step
@@ -138,21 +215,95 @@ export default function SafetyCheckPage() {
     }
   }, [formData.gad2_q1, formData.gad2_q2])
 
+  // Calculate PHQ-2 score for depression screening
+  const calculatePHQ2Score = () => {
+    const scores: Record<string, number> = {
+      'not_at_all': 0,
+      'several_days': 1,
+      'more_than_half': 2,
+      'nearly_every_day': 3,
+    }
+    const score1 = scores[depressionData.phq2_q1] || 0
+    const score2 = scores[depressionData.phq2_q2] || 0
+    return score1 + score2
+  }
+
+  const phq2Score = calculatePHQ2Score()
+  const shouldShowPHQ9Prompt = phq2Score >= 3 && !depressionData.showPHQ9 && !depressionData.phq9Declined
+  const shouldShowPHQ9Questions = depressionData.showPHQ9 && !depressionData.phq9Declined
+
+  const RESTRICTION_OPTIONS = [
+    'No lifting more than 10 lbs',
+    'No lifting more than 20 lbs',
+    'No overhead lifting',
+    'No bending or twisting at the waist',
+    'No impact activities (running/jumping)',
+    'No high-intensity exercise',
+    'No driving',
+    'No work duties involving heavy labor',
+    'Use brace/sling when out of the house',
+    'Other restrictions (will discuss with therapist)',
+  ]
+
+  const FUNCTIONAL_LIMITATION_OPTIONS = [
+    "Can't lift groceries or heavy items",
+    "Can't walk more than 10 minutes",
+    "Can't sleep on my side/back/stomach",
+    "Can't reach overhead",
+    "Can't bend down or squat",
+    "Can't climb stairs",
+    "Can't sit for long periods",
+    "Can't stand for long periods",
+    "Can't drive comfortably",
+    "Can't do household chores",
+    "Can't exercise or be active",
+    "Other limitations (will discuss with therapist)",
+  ]
+
+  const FUNCTIONAL_GOAL_OPTIONS = [
+    'Play with grandkids',
+    'Return to running/jogging',
+    'Garden without pain',
+    'Get back to work',
+    'Sleep comfortably',
+    'Walk without pain',
+    'Lift groceries easily',
+    'Exercise regularly',
+    'Climb stairs without difficulty',
+    'Drive without pain',
+    'Do household chores',
+    'Return to sports/activities',
+    'Other goals (will discuss with therapist)',
+  ]
+
+  const ADDITIONAL_INFO_OPTIONS = [
+    'I have questions about my condition',
+    'I want to understand my treatment plan',
+    'I have concerns about pain management',
+    'I need help with home exercises',
+    'I have insurance or billing questions',
+    'I need accommodations for my visit',
+    'I have previous PT experience to share',
+    'Other concerns (will discuss with therapist)',
+  ]
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     sessionStorage.setItem('bookingSafetyCheck', JSON.stringify(formData))
+    sessionStorage.setItem('bookingGoals', JSON.stringify(goalsData))
+    sessionStorage.setItem('bookingDepressionScreening', JSON.stringify(depressionData))
     
     // Navigate based on triggers
     if (hasTriggers) {
       router.push('/booking/specialized-care')
     } else {
-      router.push('/booking/goals')
+      router.push('/booking/other-screenings')
     }
   }
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Medical History (5), Safety Check (6), Goals (7), Depression Screening (8), Other Screenings (9), Occupation & Treatments (10), Specialized Care (11 if triggers), Consent (11/12), Review (12/13), Confirmation (13/14)
-  const totalSteps = hasTriggers ? 14 : 13
-  const currentStep = 6
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent+Review (6), Confirmation (7)
+  const totalSteps = 7
+  const currentStep = 4
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -691,10 +842,335 @@ export default function SafetyCheckPage() {
               </div>
             </div>
 
+            {/* Section D: Goals */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Your Goals</h3>
+              <p className="text-lg text-gray-600 mb-4">(~2 min)</p>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                {/* Functional Activities */}
+                <div className="mb-6">
+                  <h4 className="text-xl font-semibold mb-4">Daily Activities</h4>
+                  <FormField label="Which activities are hard for you right now? (select all that apply)">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {['Walking', 'Stairs', 'Running', 'Sit to stand', 'Sitting', 'Squats', 'Lifting', 'Reaching', 'Other'].map((activity) => (
+                        <label key={activity} className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                          <input
+                            type="checkbox"
+                            checked={goalsData.difficultActivities.includes(activity)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setGoalsData(prev => ({
+                                  ...prev,
+                                  difficultActivities: [...prev.difficultActivities, activity],
+                                  activityStatuses: {
+                                    ...prev.activityStatuses,
+                                    [activity]: { status: '', isGoal: false, level: 'current' }
+                                  }
+                                }))
+                              } else {
+                                setGoalsData(prev => {
+                                  const newStatuses = { ...prev.activityStatuses }
+                                  delete newStatuses[activity]
+                                  return {
+                                    ...prev,
+                                    difficultActivities: prev.difficultActivities.filter(a => a !== activity),
+                                    activityStatuses: newStatuses
+                                  }
+                                })
+                              }
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{activity}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+
+                  {goalsData.difficultActivities.map((activity) => (
+                    <div key={activity} className="card bg-gray-50 p-4 space-y-4 mt-4">
+                      <h5 className="font-semibold">{activity}</h5>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField label="Status">
+                          <select
+                            value={goalsData.activityStatuses[activity]?.status || ''}
+                            onChange={(e) => setGoalsData(prev => ({
+                              ...prev,
+                              activityStatuses: {
+                                ...prev.activityStatuses,
+                                [activity]: {
+                                  ...prev.activityStatuses[activity],
+                                  status: e.target.value,
+                                  isGoal: prev.activityStatuses[activity]?.isGoal || false,
+                                  level: prev.activityStatuses[activity]?.level || 'current'
+                                }
+                              }
+                            }))}
+                            className="input-field"
+                          >
+                            <option value="">Select...</option>
+                            <option value="no_problem">No problem</option>
+                            <option value="little_difficult">A little difficult</option>
+                            <option value="moderately_difficult">Moderately difficult</option>
+                            <option value="very_difficult">Very difficult</option>
+                            <option value="cant_do">Can't do this</option>
+                          </select>
+                        </FormField>
+                        
+                        <div className="space-y-3">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={goalsData.activityStatuses[activity]?.isGoal || false}
+                              onChange={(e) => setGoalsData(prev => ({
+                                ...prev,
+                                activityStatuses: {
+                                  ...prev.activityStatuses,
+                                  [activity]: {
+                                    ...prev.activityStatuses[activity],
+                                    isGoal: e.target.checked,
+                                    level: e.target.checked ? prev.activityStatuses[activity]?.level || 'current' : 'current',
+                                    status: prev.activityStatuses[activity]?.status || ''
+                                  }
+                                }
+                              }))}
+                              className="w-5 h-5 rounded border-2 border-cairos-border"
+                            />
+                            <span className="text-sm">This is a goal for me</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  <FormField label="Has your doctor told you to avoid any activities? (select all that apply)">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {RESTRICTION_OPTIONS.map(option => (
+                        <label 
+                          key={option}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={goalsData.restrictions.includes(option)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setGoalsData(prev => ({
+                                ...prev,
+                                restrictions: checked
+                                  ? [...prev.restrictions, option]
+                                  : prev.restrictions.filter(o => o !== option),
+                              }))
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+
+                  <FormField label="When did you last work?">
+                    <QuickSelectButtons
+                      options={[
+                        { value: 'today', label: 'Today' },
+                        { value: 'this_week', label: 'This week' },
+                        { value: 'this_month', label: 'This month' },
+                        { value: 'longer_ago', label: 'Longer ago' },
+                      ]}
+                      selected={goalsData.lastDateWorked}
+                      onChange={(value) => setGoalsData(prev => ({ ...prev, lastDateWorked: value }))}
+                    />
+                  </FormField>
+                </div>
+
+                {/* Functional Goals */}
+                <div className="mb-6">
+                  <h4 className="text-xl font-semibold mb-4">Functional Goals</h4>
+                  <FormField label="What can't you do because of this problem? (select all that apply)">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {FUNCTIONAL_LIMITATION_OPTIONS.map(option => (
+                        <label 
+                          key={option}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={goalsData.functionalLimitations.includes(option)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setGoalsData(prev => ({
+                                ...prev,
+                                functionalLimitations: checked
+                                  ? [...prev.functionalLimitations, option]
+                                  : prev.functionalLimitations.filter(o => o !== option),
+                              }))
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+
+                  <FormField label="What do you want to be able to do again? (select all that apply)">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {FUNCTIONAL_GOAL_OPTIONS.map(option => (
+                        <label 
+                          key={option}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={goalsData.functionalGoals.includes(option)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setGoalsData(prev => ({
+                                ...prev,
+                                functionalGoals: checked
+                                  ? [...prev.functionalGoals, option]
+                                  : prev.functionalGoals.filter(o => o !== option),
+                              }))
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+                </div>
+
+                {/* Additional Information */}
+                <div className="mb-6">
+                  <h4 className="text-xl font-semibold mb-4">Additional Information</h4>
+                  <FormField label="Anything else we should know? (optional, select all that apply)">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {ADDITIONAL_INFO_OPTIONS.map(option => (
+                        <label 
+                          key={option}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={goalsData.additionalInfo.includes(option)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setGoalsData(prev => ({
+                                ...prev,
+                                additionalInfo: checked
+                                  ? [...prev.additionalInfo, option]
+                                  : prev.additionalInfo.filter(o => o !== option),
+                              }))
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{option}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+                </div>
+              </div>
+            </div>
+
+            {/* Section E: Depression Screening */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">How You're Feeling</h3>
+              <p className="text-lg text-gray-600 mb-2">Over the past 2 weeks...</p>
+              <div className="border-b border-cairos-border pb-4 mb-6"></div>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                {/* PHQ-2 Questions */}
+                <div className="space-y-6 mb-8">
+                  {PHQ2_QUESTIONS_DEPRESSION.map((question, index) => (
+                    <FormField key={index} label={question}>
+                      <div className="flex flex-wrap gap-4">
+                        {RESPONSE_OPTIONS_DEPRESSION.map(option => (
+                          <label key={option.value} className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`phq2_q${index + 1}`}
+                              checked={depressionData[`phq2_q${index + 1}` as keyof typeof depressionData] === option.value}
+                              onChange={() => setDepressionData(prev => ({
+                                ...prev,
+                                [`phq2_q${index + 1}`]: option.value
+                              } as any))}
+                              className="w-5 h-5"
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </FormField>
+                  ))}
+                </div>
+
+                {/* PHQ-9 Expansion Prompt */}
+                {shouldShowPHQ9Prompt && (
+                  <div className="mb-8">
+                    <div className="card bg-blue-50 border border-blue-200 p-6 mb-6">
+                      <h4 className="text-xl font-semibold mb-2">A few more questions will help us support you</h4>
+                      <p className="text-gray-700 mb-4">(7 questions, ~2 minutes)</p>
+                      <div className="flex gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setDepressionData(prev => ({ ...prev, showPHQ9: true, phq9Declined: false }))}
+                          className="btn-primary flex-1"
+                        >
+                          Continue Mental Health Screening
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDepressionData(prev => ({ ...prev, showPHQ9: false, phq9Declined: true }))}
+                          className="btn-secondary flex-1"
+                        >
+                          Skip - I'll discuss with therapist
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* PHQ-9 Questions */}
+                {shouldShowPHQ9Questions && (
+                  <div className="space-y-6 mb-8">
+                    <div className="border-t border-cairos-border pt-6">
+                      <h4 className="text-xl font-semibold mb-6">Additional Questions</h4>
+                      {PHQ9_QUESTIONS_DEPRESSION.slice(2).map((question, index) => (
+                        <FormField key={index} label={question}>
+                          <div className="flex flex-wrap gap-4">
+                            {RESPONSE_OPTIONS_DEPRESSION.map(option => (
+                              <label key={option.value} className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={`phq9_q${index + 3}`}
+                                  checked={depressionData.phq9[index + 3] === option.value}
+                                  onChange={() => setDepressionData(prev => ({
+                                    ...prev,
+                                    phq9: {
+                                      ...prev.phq9,
+                                      [index + 3]: option.value
+                                    }
+                                  }))}
+                                  className="w-5 h-5"
+                                />
+                                <span>{option.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </FormField>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="flex gap-4 mt-8">
               <button
                 type="button"
-                onClick={() => router.push('/booking/medical-history')}
+                onClick={() => router.push('/booking/health-background')}
                 className="btn-secondary flex-1"
               >
                 ← Back

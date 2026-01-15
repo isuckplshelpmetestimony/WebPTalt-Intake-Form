@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
+import QuickSelectButtons from '@/components/QuickSelectButtons'
 
 const MEDICAL_CONDITIONS = {
   cardiovascular: ['High blood pressure', 'Heart disease', 'Pacemaker', 'Blood clots (DVT)', 'Blood thinners', 'None'],
@@ -16,6 +17,77 @@ const MEDICAL_CONDITIONS = {
 }
 
 const COMMON_DIABETES_MEDICATIONS = ['Metformin', 'Glipizide', 'Insulin', 'Glimepiride', 'Pioglitazone', 'Glyburide', 'Januvia', 'Invokana']
+
+interface Surgery {
+  id: string
+  type: string
+  date: string
+  outcome: string
+  status: string
+}
+
+const SURGERY_TYPES = [
+  'Knee Replacement Surgery',
+  'Shoulder Surgery',
+  'Hip Replacement Surgery',
+  'Cardiac Surgery',
+  'GI Surgery',
+  'Head or Neck Surgery',
+  'Lumbar Fusion',
+  'Spinal Surgery',
+  'Other',
+]
+
+const COMMON_MEDICATIONS: Record<string, string[]> = {
+  // Conditions
+  'High blood pressure': ['Lisinopril', 'Amlodipine', 'Metoprolol', 'Losartan', 'Hydrochlorothiazide'],
+  'Heart disease': ['Aspirin', 'Atorvastatin', 'Metoprolol', 'Clopidogrel', 'Carvedilol'],
+  'Diabetes': ['Metformin', 'Glipizide', 'Insulin', 'Glimepiride', 'Pioglitazone'],
+  'Blood thinners': ['Warfarin', 'Aspirin', 'Clopidogrel', 'Apixaban', 'Rivaroxaban'],
+  'Asthma': ['Albuterol', 'Fluticasone', 'Montelukast', 'Salmeterol', 'Budesonide'],
+  'COPD': ['Albuterol', 'Tiotropium', 'Fluticasone', 'Salmeterol', 'Prednisone'],
+  'Arthritis': ['Ibuprofen', 'Naproxen', 'Meloxicam', 'Celecoxib', 'Methotrexate'],
+  'Osteoporosis': ['Alendronate', 'Calcium', 'Vitamin D', 'Risedronate', 'Zoledronic acid'],
+  'Migraines/headaches': ['Sumatriptan', 'Ibuprofen', 'Topiramate', 'Propranolol', 'Amitriptyline'],
+  'Stroke history': ['Aspirin', 'Clopidogrel', 'Atorvastatin', 'Lisinopril', 'Metoprolol'],
+  'Blood clots (DVT)': ['Warfarin', 'Apixaban', 'Rivaroxaban', 'Enoxaparin', 'Aspirin'],
+  // Surgeries
+  'Knee Replacement Surgery': ['Aspirin', 'Ibuprofen', 'Oxycodone', 'Acetaminophen', 'Warfarin'],
+  'Shoulder Surgery': ['Ibuprofen', 'Acetaminophen', 'Oxycodone', 'Naproxen', 'Aspirin'],
+  'Hip Replacement Surgery': ['Aspirin', 'Warfarin', 'Ibuprofen', 'Oxycodone', 'Acetaminophen'],
+  'Cardiac Surgery': ['Aspirin', 'Clopidogrel', 'Atorvastatin', 'Metoprolol', 'Lisinopril'],
+  'GI Surgery': ['Omeprazole', 'Metoclopramide', 'Ondansetron', 'Acetaminophen', 'Ibuprofen'],
+  'Head or Neck Surgery': ['Acetaminophen', 'Ibuprofen', 'Oxycodone', 'Amoxicillin', 'Prednisone'],
+  'Lumbar Fusion': ['Oxycodone', 'Acetaminophen', 'Ibuprofen', 'Gabapentin', 'Aspirin'],
+  'Spinal Surgery': ['Oxycodone', 'Acetaminophen', 'Ibuprofen', 'Gabapentin', 'Aspirin'],
+}
+
+const OTHER_MEDICATION_OPTIONS = [
+  'Daily pain reliever (e.g., Ibuprofen, Naproxen)',
+  'Strong pain medication (e.g., Oxycodone, Hydrocodone)',
+  'Muscle relaxer (e.g., Cyclobenzaprine, Methocarbamol)',
+  'Sleep medication (e.g., Ambien, Trazodone, Melatonin)',
+  'Anxiety/Depression medication (e.g., Zoloft, Prozac, Lexapro)',
+  'Cholesterol medication (statin, e.g., Atorvastatin, Simvastatin)',
+  'Heart medication (e.g., Beta blocker, Nitroglycerin)',
+  'Blood thinner (e.g., Eliquis, Xarelto, Warfarin)',
+  'Steroid medication (e.g., Prednisone)',
+  'Regular vitamin supplement (e.g., Vitamin D, Calcium, Multivitamin)',
+]
+
+const ADDITIONAL_CONCERNS_OPTIONS = [
+  'I have questions about my condition',
+  'I want to understand my treatment plan',
+  'I have concerns about pain management',
+  'I need help with home exercises',
+  'I have insurance or billing questions',
+  'I need accommodations for my visit',
+  'I have previous PT experience to share',
+  'I have other medical conditions not listed',
+  'I have concerns about medications',
+  'I have questions about what to expect',
+  'Other concerns (will discuss with therapist)',
+]
 
 const CATEGORY_QUESTIONS = {
   cardiovascular: {
@@ -196,8 +268,13 @@ export default function HealthBackgroundPage() {
     priorSurgeryDetails: '',
     imaging: [] as string[],
     categoryAnswers: {} as Record<string, Record<string, any>>,
-    anythingElse: '',
+    anythingElse: [] as string[],
+    // Medical History fields
+    surgeries: [] as Surgery[],
+    selectedMedications: [] as string[],
+    medicationRoute: '',
   })
+  const [selectedConditions, setSelectedConditions] = useState<string[]>([])
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({})
   const [showMedicationRequired, setShowMedicationRequired] = useState(false)
   const [hasTriggers, setHasTriggers] = useState(false)
@@ -232,7 +309,39 @@ export default function HealthBackgroundPage() {
         // Ensure new fields have default values if not in saved data
         otherConditions: savedData.otherConditions || '',
         categoryAnswers: savedData.categoryAnswers || {},
-        anythingElse: savedData.anythingElse || '',
+        anythingElse: Array.isArray(savedData.anythingElse)
+          ? savedData.anythingElse
+          : savedData.anythingElse
+            ? [savedData.anythingElse]
+            : [],
+        surgeries: savedData.surgeries || [],
+        selectedMedications: savedData.selectedMedications || [],
+        medicationRoute: savedData.medicationRoute || '',
+      }))
+    }
+
+    // Get conditions for medication suggestions
+    const healthBackground = sessionStorage.getItem('bookingHealthBackground')
+    if (healthBackground) {
+      try {
+        const data = JSON.parse(healthBackground)
+        const conditions = (data.conditions || []).filter((c: string) => !c.endsWith('_None') && c !== 'None' && c !== 'None of the above')
+        setSelectedConditions(conditions)
+      } catch (e) {
+        console.error('Error parsing health background data:', e)
+      }
+    }
+
+    // Also load medical history if it exists
+    const savedMedicalHistory = sessionStorage.getItem('bookingMedicalHistory')
+    if (savedMedicalHistory) {
+      const medicalData = JSON.parse(savedMedicalHistory)
+      setFormData(prev => ({
+        ...prev,
+        surgeries: medicalData.surgeries || prev.surgeries,
+        selectedMedications: medicalData.selectedMedications || prev.selectedMedications,
+        otherMedications: medicalData.otherMedications || prev.otherMedications,
+        medicationRoute: medicalData.medicationRoute || prev.medicationRoute,
       }))
     }
     
@@ -247,6 +356,72 @@ export default function HealthBackgroundPage() {
     const hasRequiredCondition = formData.conditions.some(c => requiresMeds.includes(c))
     setShowMedicationRequired(hasRequiredCondition && formData.medications.length === 0 && !formData.bringMedications)
   }, [formData.conditions, formData.medications, formData.bringMedications])
+
+  // Get suggested medications based on selected conditions and surgeries
+  const suggestedMedications = useMemo(() => {
+    const suggested: string[] = []
+    
+    // Add medications based on conditions
+    selectedConditions.forEach(condition => {
+      const meds = COMMON_MEDICATIONS[condition] || []
+      meds.forEach(med => {
+        if (!suggested.includes(med)) {
+          suggested.push(med)
+        }
+      })
+    })
+    
+    // Add medications based on surgeries
+    formData.surgeries.forEach(surgery => {
+      if (surgery.type && surgery.type !== 'Other') {
+        const meds = COMMON_MEDICATIONS[surgery.type] || []
+        meds.forEach(med => {
+          if (!suggested.includes(med)) {
+            suggested.push(med)
+          }
+        })
+      }
+    })
+    
+    return suggested
+  }, [selectedConditions, formData.surgeries])
+
+  const toggleMedication = (medication: string) => {
+    setFormData(prev => ({
+      ...prev,
+      selectedMedications: prev.selectedMedications.includes(medication)
+        ? prev.selectedMedications.filter(m => m !== medication)
+        : [...prev.selectedMedications, medication]
+    }))
+  }
+
+  const addSurgery = () => {
+    const newSurgery: Surgery = {
+      id: Date.now().toString(),
+      type: '',
+      date: '',
+      outcome: '',
+      status: '',
+    }
+    setFormData(prev => ({
+      ...prev,
+      surgeries: [...prev.surgeries, newSurgery]
+    }))
+  }
+
+  const updateSurgery = (id: string, field: keyof Surgery, value: string) => {
+    setFormData(prev => ({
+      ...prev,
+      surgeries: prev.surgeries.map(s => s.id === id ? { ...s, [field]: value } : s)
+    }))
+  }
+
+  const removeSurgery = (id: string) => {
+    setFormData(prev => ({
+      ...prev,
+      surgeries: prev.surgeries.filter(s => s.id !== id)
+    }))
+  }
 
   const toggleCondition = (condition: string, category: string) => {
     setFormData(prev => {
@@ -344,7 +519,31 @@ export default function HealthBackgroundPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    sessionStorage.setItem('bookingHealthBackground', JSON.stringify(formData))
+    // Save health background data
+    const healthBackgroundData = {
+      conditions: formData.conditions,
+      otherConditions: formData.otherConditions,
+      medications: formData.medications,
+      otherMedications: formData.otherMedications,
+      bringMedications: formData.bringMedications,
+      priorPT: formData.priorPT,
+      priorPTDetails: formData.priorPTDetails,
+      priorSurgery: formData.priorSurgery,
+      priorSurgeryDetails: formData.priorSurgeryDetails,
+      imaging: formData.imaging,
+      categoryAnswers: formData.categoryAnswers,
+      anythingElse: formData.anythingElse,
+    }
+    sessionStorage.setItem('bookingHealthBackground', JSON.stringify(healthBackgroundData))
+    
+    // Save medical history data
+    const medicalHistoryData = {
+      surgeries: formData.surgeries,
+      selectedMedications: formData.selectedMedications,
+      otherMedications: formData.otherMedications,
+      medicationRoute: formData.medicationRoute,
+    }
+    sessionStorage.setItem('bookingMedicalHistory', JSON.stringify(medicalHistoryData))
     
     // Check for cancer trigger (lymphedema)
     const hasCancer = formData.conditions.includes('Cancer (current/past)')
@@ -354,13 +553,12 @@ export default function HealthBackgroundPage() {
       lymphedema: hasCancer
     }))
     
-    router.push('/booking/medical-history')
+    router.push('/booking/safety-check')
   }
 
-  // Calculate total steps: Contact (1), Insurance (2), Symptoms (3), Health Background (4), Safety Check (5), Goals (6), Review (7), Confirmation (8)
-  // + 1 if specialized care needed (becomes step 7, pushes Review to 8, Confirmation to 9)
-  const totalSteps = hasTriggers ? 13 : 12
-  const currentStep = 4
+  // Calculate total steps: Contact+Insurance (1), Symptoms (2), Health Background+Medical History (3), Safety Check+Goals+Depression (4), Other Screenings+Occupation (5), Specialized Care+Consent+Review (6), Confirmation (7)
+  const totalSteps = 7
+  const currentStep = 3
 
   return (
     <div className="min-h-screen bg-cairos-bg p-4 py-12">
@@ -529,25 +727,32 @@ export default function HealthBackgroundPage() {
                   )
                 })}
 
-                {/* Open-ended field */}
+                {/* Additional Concerns */}
                 <div className="mt-6">
-                  <FormField label="Anything else you want your therapist to know?">
-                    <div className="space-y-2">
-                      <p className="text-sm text-gray-500">(optional)</p>
-                      <textarea
-                        value={formData.anythingElse}
-                        onChange={(e) => {
-                          if (e.target.value.length <= 500) {
-                            setFormData(prev => ({ ...prev, anythingElse: e.target.value }))
-                          }
-                        }}
-                        className="input-field w-full min-h-[100px] resize-y"
-                        placeholder="If you have other conditions, medications, or concerns not listed above, please share them here."
-                        rows={4}
-                      />
-                      <p className="text-xs text-gray-400 text-right">
-                        {formData.anythingElse.length}/500 characters
-                      </p>
+                  <FormField label="Anything else you want your therapist to know? (optional, select all that apply)">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {ADDITIONAL_CONCERNS_OPTIONS.map(option => (
+                        <label 
+                          key={option}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formData.anythingElse.includes(option)}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setFormData(prev => ({
+                                ...prev,
+                                anythingElse: checked
+                                  ? [...prev.anythingElse, option]
+                                  : prev.anythingElse.filter(o => o !== option),
+                              }))
+                            }}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{option}</span>
+                        </label>
+                      ))}
                     </div>
                   </FormField>
                 </div>
@@ -727,6 +932,136 @@ export default function HealthBackgroundPage() {
                       </label>
                     ))}
                   </div>
+                </FormField>
+              </div>
+            </div>
+
+            {/* Section 4: Surgery History */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Surgery History</h3>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                {formData.surgeries.map((surgery) => (
+                  <div key={surgery.id} className="card bg-gray-50 p-4 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <FormField label="Surgery Type">
+                        <select
+                          value={surgery.type}
+                          onChange={(e) => updateSurgery(surgery.id, 'type', e.target.value)}
+                          className="input-field"
+                        >
+                          <option value="">Select...</option>
+                          {SURGERY_TYPES.map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </select>
+                      </FormField>
+
+                      <FormField label="Date">
+                        <QuickSelectButtons
+                          options={[
+                            { value: 'this_year', label: 'This year' },
+                            { value: 'last_year', label: 'Last year' },
+                            { value: '2_plus_years', label: '2+ years ago' },
+                            { value: 'longer_ago', label: 'Longer ago' },
+                          ]}
+                          selected={surgery.date}
+                          onChange={(value) => updateSurgery(surgery.id, 'date', value)}
+                        />
+                      </FormField>
+
+                      <FormField label="How did it go?">
+                        <select
+                          value={surgery.outcome}
+                          onChange={(e) => updateSurgery(surgery.id, 'outcome', e.target.value)}
+                          className="input-field"
+                        >
+                          <option value="">Select...</option>
+                          <option value="improved">Improved</option>
+                          <option value="discharged">Discharged</option>
+                          <option value="no_change">No Change</option>
+                          <option value="complications">Complications</option>
+                        </select>
+                      </FormField>
+
+                      <FormField label="Current Status">
+                        <select
+                          value={surgery.status}
+                          onChange={(e) => updateSurgery(surgery.id, 'status', e.target.value)}
+                          className="input-field"
+                        >
+                          <option value="">Select...</option>
+                          <option value="active">Active</option>
+                          <option value="under_md_care">Under MD Care</option>
+                          <option value="discharged">Discharged</option>
+                        </select>
+                      </FormField>
+                    </div>
+                    
+                    <button
+                      type="button"
+                      onClick={() => removeSurgery(surgery.id)}
+                      className="text-cairos-alert text-sm hover:underline"
+                    >
+                      Remove surgery
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={addSurgery}
+                  className="btn-secondary"
+                >
+                  + Add Surgery
+                </button>
+              </div>
+            </div>
+
+            {/* Section 5: Medication History */}
+            <div className="mb-8">
+              <h3 className="text-2xl font-semibold mb-4">Medication History</h3>
+              <div className="border-t border-cairos-border pt-6 space-y-6">
+                {suggestedMedications.length > 0 && (
+                  <FormField label="Select any medications you're currently taking:">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {suggestedMedications.map(medication => (
+                        <label 
+                          key={medication}
+                          className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formData.selectedMedications.includes(medication)}
+                            onChange={() => toggleMedication(medication)}
+                            className="w-5 h-5 rounded border-2 border-cairos-border"
+                          />
+                          <span className="text-sm">{medication}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </FormField>
+                )}
+
+                <FormField label="Any other medications not listed above? (select all that apply)">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    {OTHER_MEDICATION_OPTIONS.map(medication => (
+                      <label 
+                        key={medication}
+                        className="flex items-center gap-2 cursor-pointer p-2 rounded hover:bg-gray-50"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={formData.selectedMedications.includes(medication)}
+                          onChange={() => toggleMedication(medication)}
+                          className="w-5 h-5 rounded border-2 border-cairos-border"
+                        />
+                        <span className="text-sm">{medication}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    If you don't see your medication listed, your therapist will review it with you at your visit.
+                  </p>
                 </FormField>
               </div>
             </div>

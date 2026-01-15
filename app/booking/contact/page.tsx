@@ -6,6 +6,16 @@ import ProgressIndicator from '@/components/ProgressIndicator'
 import FormField from '@/components/FormField'
 import QuickSelectButtons from '@/components/QuickSelectButtons'
 
+const INSURANCE_OPTIONS = [
+  'Medicare',
+  'Blue Cross Blue Shield',
+  'Aetna',
+  'UnitedHealthcare',
+  'Cigna',
+  'Other',
+  "I don't have insurance / I'll pay cash",
+]
+
 export default function ContactPage() {
   const router = useRouter()
   const [hasTriggers, setHasTriggers] = useState(false)
@@ -16,6 +26,9 @@ export default function ContactPage() {
     phone: '',
     email: '',
     entryDate: '',
+    insuranceCompany: '',
+    memberId: '',
+    bringCard: false,
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -55,6 +68,19 @@ export default function ContactPage() {
     // Check for existing triggers to determine total steps
     const triggers = JSON.parse(sessionStorage.getItem('healthHistoryTriggers') || '{}')
     setHasTriggers(triggers.lymphedema || triggers.pelvicFloor || triggers.age65Plus)
+
+    // Load saved data
+    const saved = sessionStorage.getItem('bookingData')
+    if (saved) {
+      const savedData = JSON.parse(saved)
+      setFormData(prev => ({
+        ...prev,
+        ...savedData,
+        insuranceCompany: savedData.insurance?.insuranceCompany || '',
+        memberId: savedData.insurance?.memberId || '',
+        bringCard: savedData.insurance?.bringCard || false,
+      }))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []) // Empty deps - only run on mount
 
@@ -65,9 +91,9 @@ export default function ContactPage() {
     return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 10)}`
   }
 
-  const handleChange = (field: string, value: string) => {
+  const handleChange = (field: string, value: string | boolean) => {
     if (field === 'phone') {
-      value = formatPhone(value)
+      value = formatPhone(value as string) as any
     }
     setFormData(prev => ({ ...prev, [field]: value }))
     if (errors[field]) {
@@ -109,10 +135,22 @@ export default function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    // Proof of concept: Allow submission without validation
-    // Store in sessionStorage or state management
-    sessionStorage.setItem('bookingData', JSON.stringify(formData))
-    router.push('/booking/insurance')
+    // Store in sessionStorage
+    const bookingData = {
+      firstName: formData.firstName,
+      lastName: formData.lastName,
+      dateOfBirth: formData.dateOfBirth,
+      phone: formData.phone,
+      email: formData.email,
+      entryDate: formData.entryDate,
+      insurance: {
+        insuranceCompany: formData.insuranceCompany,
+        memberId: formData.memberId,
+        bringCard: formData.bringCard,
+      }
+    }
+    sessionStorage.setItem('bookingData', JSON.stringify(bookingData))
+    router.push('/booking/symptoms')
   }
 
   const isFormValid = true // Proof of concept: Always allow continue
@@ -120,79 +158,154 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen bg-cairos-bg flex items-center justify-center p-4 py-12">
       <div className="card max-w-[600px] w-full">
-        <ProgressIndicator current={1} total={hasTriggers ? 12 : 11} />
+        <ProgressIndicator current={1} total={7} />
         
         <h2 className="text-3xl font-bold mb-2">Schedule Your Physical Therapy Appointment</h2>
         <p className="text-lg text-gray-600 mb-8">Let's start with some basic information</p>
 
         <form onSubmit={handleSubmit}>
-          <FormField label="First Name" required error={errors.firstName}>
-            <input
-              type="text"
-              value={formData.firstName}
-              onChange={(e) => handleChange('firstName', e.target.value)}
-              className={`input-field ${errors.firstName ? 'input-error' : ''}`}
-              placeholder="Enter your first name"
-            />
-          </FormField>
+          {/* Contact Information Section */}
+          <div className="mb-8">
+            <h3 className="text-2xl font-semibold mb-4">Contact Information</h3>
+            <div className="border-t border-cairos-border pt-6 space-y-6">
+              <FormField label="First Name" required error={errors.firstName}>
+                <input
+                  type="text"
+                  value={formData.firstName}
+                  onChange={(e) => handleChange('firstName', e.target.value)}
+                  className={`input-field ${errors.firstName ? 'input-error' : ''}`}
+                  placeholder="Enter your first name"
+                />
+              </FormField>
 
-          <FormField label="Last Name" required error={errors.lastName}>
-            <input
-              type="text"
-              value={formData.lastName}
-              onChange={(e) => handleChange('lastName', e.target.value)}
-              className={`input-field ${errors.lastName ? 'input-error' : ''}`}
-              placeholder="Enter your last name"
-            />
-          </FormField>
+              <FormField label="Last Name" required error={errors.lastName}>
+                <input
+                  type="text"
+                  value={formData.lastName}
+                  onChange={(e) => handleChange('lastName', e.target.value)}
+                  className={`input-field ${errors.lastName ? 'input-error' : ''}`}
+                  placeholder="Enter your last name"
+                />
+              </FormField>
 
-          <FormField 
-            label="Date of Birth" 
-            required 
-            error={errors.dateOfBirth}
-            helperText="We use this to calculate your age"
-          >
-            <input
-              type="date"
-              value={formData.dateOfBirth}
-              onChange={(e) => handleChange('dateOfBirth', e.target.value)}
-              className={`input-field ${errors.dateOfBirth ? 'input-error' : ''}`}
-              max={new Date().toISOString().split('T')[0]}
-            />
-          </FormField>
+              <FormField 
+                label="Date of Birth" 
+                required 
+                error={errors.dateOfBirth}
+                helperText="We use this to calculate your age"
+              >
+                <input
+                  type="date"
+                  value={formData.dateOfBirth}
+                  onChange={(e) => handleChange('dateOfBirth', e.target.value)}
+                  className={`input-field ${errors.dateOfBirth ? 'input-error' : ''}`}
+                  max={new Date().toISOString().split('T')[0]}
+                />
+              </FormField>
 
-          <FormField label="Phone" required error={errors.phone}>
-            <input
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => handleChange('phone', e.target.value)}
-              className={`input-field ${errors.phone ? 'input-error' : ''}`}
-              placeholder="(555) 123-4567"
-              maxLength={14}
-            />
-          </FormField>
+              <FormField label="Phone" required error={errors.phone}>
+                <input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => handleChange('phone', e.target.value)}
+                  className={`input-field ${errors.phone ? 'input-error' : ''}`}
+                  placeholder="(555) 123-4567"
+                  maxLength={14}
+                />
+              </FormField>
 
-          <FormField label="Email" required error={errors.email}>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => handleChange('email', e.target.value)}
-              className={`input-field ${errors.email ? 'input-error' : ''}`}
-              placeholder="your.email@example.com"
-            />
-          </FormField>
+              <FormField label="Email" required error={errors.email}>
+                <input
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) => handleChange('email', e.target.value)}
+                  className={`input-field ${errors.email ? 'input-error' : ''}`}
+                  placeholder="your.email@example.com"
+                />
+              </FormField>
 
-          <FormField label="Entry Date">
-            <QuickSelectButtons
-              options={[
-                { value: 'today', label: 'Today' },
-                { value: 'yesterday', label: 'Yesterday' },
-                { value: 'longer_ago', label: 'Longer ago' },
-              ]}
-              selected={formData.entryDate}
-              onChange={(value) => setFormData(prev => ({ ...prev, entryDate: value }))}
-            />
-          </FormField>
+              <FormField label="Entry Date">
+                <QuickSelectButtons
+                  options={[
+                    { value: 'today', label: 'Today' },
+                    { value: 'yesterday', label: 'Yesterday' },
+                    { value: 'longer_ago', label: 'Longer ago' },
+                  ]}
+                  selected={formData.entryDate}
+                  onChange={(value) => setFormData(prev => ({ ...prev, entryDate: value }))}
+                />
+              </FormField>
+            </div>
+          </div>
+
+          {/* Insurance Information Section */}
+          <div className="mb-8">
+            <h3 className="text-2xl font-semibold mb-4">Insurance Information</h3>
+            <p className="text-lg text-gray-600 mb-4">This helps us verify your coverage</p>
+            <div className="border-t border-cairos-border pt-6 space-y-6">
+              <FormField label="Insurance Company" required error={errors.insuranceCompany}>
+                <select
+                  value={formData.insuranceCompany}
+                  onChange={(e) => handleChange('insuranceCompany', e.target.value)}
+                  className={`input-field ${errors.insuranceCompany ? 'input-error' : ''}`}
+                >
+                  <option value="">Select your insurance</option>
+                  {INSURANCE_OPTIONS.map(option => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Member ID" required error={errors.memberId}>
+                <input
+                  type="text"
+                  value={formData.memberId}
+                  onChange={(e) => handleChange('memberId', e.target.value)}
+                  className={`input-field ${errors.memberId ? 'input-error' : ''}`}
+                  placeholder="Enter your member ID"
+                />
+              </FormField>
+
+              <div className="mb-6">
+                <p className="text-lg font-medium mb-4">Upload Insurance Card (optional)</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                  <div className="border-2 border-dashed border-cairos-border rounded-cairos p-6 text-center">
+                    <p className="text-sm text-gray-600 mb-2">Front of card</p>
+                    <div className="flex gap-2 justify-center">
+                      <button type="button" className="text-sm text-cairos-primary hover:underline">
+                        📷 Take Photo
+                      </button>
+                      <span className="text-gray-400">|</span>
+                      <button type="button" className="text-sm text-cairos-primary hover:underline">
+                        📁 Upload File
+                      </button>
+                    </div>
+                  </div>
+                  <div className="border-2 border-dashed border-cairos-border rounded-cairos p-6 text-center">
+                    <p className="text-sm text-gray-600 mb-2">Back of card</p>
+                    <div className="flex gap-2 justify-center">
+                      <button type="button" className="text-sm text-cairos-primary hover:underline">
+                        📷 Take Photo
+                      </button>
+                      <span className="text-gray-400">|</span>
+                      <button type="button" className="text-sm text-cairos-primary hover:underline">
+                        📁 Upload File
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.bringCard}
+                    onChange={(e) => handleChange('bringCard', e.target.checked)}
+                    className="w-5 h-5 rounded border-2 border-cairos-border"
+                  />
+                  <span className="text-base">I'll bring my insurance card to the appointment</span>
+                </label>
+              </div>
+            </div>
+          </div>
 
           <button
             type="submit"
